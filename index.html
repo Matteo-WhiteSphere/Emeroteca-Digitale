@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="it" data-theme="mono">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Emeroteca Digitale</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Merriweather:ital,wght@0,300;0,400;0,700;1,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <!-- Librerie via CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/jquery@3.7.1/dist/jquery.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/fuse.js@7.0.0/dist/fuse.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/cytoscape@3.30.0/dist/cytoscape.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/cose-bilkent@4.1.0/cytoscape-cose-bilkent.min.js"></script>
+</head>
+<body>
+  <!-- ============================================================
+       HEADER FISSO
+       ============================================================ -->
+  <header class="header" role="banner">
+    <div class="header-left">
+      <h1 class="logo" aria-label="Emeroteca Digitale Home">
+        <span class="logo-main">EMEROTECA</span>
+        <span class="logo-sub">ARCHIVIO</span>
+      </h1>
+    </div>
+    
+    <div class="header-center">
+      <div class="search-wrapper" role="search">
+        <label for="search-input" class="sr-only">Cerca nell'emeroteca</label>
+        <svg class="search-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="1.5"/><line x1="16" y1="16" x2="21" y2="21" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+        <input 
+          type="search" 
+          id="search-input" 
+          placeholder="Cerca articoli, pagine, appunti… (⌘K per focus)"
+          autocomplete="off"
+          aria-label="Ricerca full-text"
+          aria-autocomplete="list"
+          aria-controls="search-suggestions"
+        >
+        <div id="search-suggestions" class="search-suggestions" aria-live="polite" role="listbox"></div>
+        <kbd class="search-shortcut" aria-hidden="true">⌘K</kbd>
+      </div>
+    </div>
+    
+    <div class="header-right">
+      <div class="doc-counter" aria-live="polite" aria-label="Documenti totali">
+        <span id="doc-count-total">0</span> documenti
+      </div>
+      <button 
+        id="theme-toggle" 
+        class="theme-toggle" 
+        aria-label="Cambia tema (Ctrl+T)" 
+        aria-pressed="false"
+        title="Cambia tema (Ctrl+T)"
+      >
+        <svg class="icon-mono" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="5" fill="currentColor"/><g stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></g></svg>
+        <svg class="icon-crimson" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.389 5.389 0 0 1-4.4 2.26 5.403 5.403 0 0 1-3.14-9.8c-.44-.06-.9-.1-1.36-.1z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- ============================================================
+       BARRA FILTRI FACETTATI
+       ============================================================ -->
+  <div class="filter-bar" id="filter-bar" role="navigation" aria-label="Filtri facettati">
+    <div class="filter-group filter-types" role="group" aria-label="Filtra per tipo documento">
+      <button type="button" class="filter-pill active" data-type="" aria-pressed="true">Tutti</button>
+      <button type="button" class="filter-pill" data-type="giornale" aria-pressed="false">Giornale</button>
+      <button type="button" class="filter-pill" data-type="libro" aria-pressed="false">Libro</button>
+      <button type="button" class="filter-pill" data-type="appunti" aria-pressed="false">Appunti</button>
+      <button type="button" class="filter-pill" data-type="altro" aria-pressed="false">Altro</button>
+    </div>
+    <div class="filter-group filter-tags" role="group" aria-label="Filtra per tag">
+      <select id="filter-tags" multiple aria-label="Seleziona tag" size="1" placeholder="Tag…"></select>
+    </div>
+    <div class="filter-group filter-date" role="group" aria-label="Filtra per data">
+      <input type="date" id="filter-date-from" aria-label="Dal" placeholder="Dal">
+      <span class="date-separator" aria-hidden="true">–</span>
+      <input type="date" id="filter-date-to" aria-label="Al" placeholder="Al">
+    </div>
+    <div class="filter-group filter-source" role="group" aria-label="Filtra per fonte">
+      <select id="filter-source" aria-label="Fonte">
+        <option value="">Tutte le fonti</option>
+      </select>
+    </div>
+    <button id="clear-filters" class="btn-clear" aria-label="Pulisci tutti i filtri" title="Pulisci filtri">
+      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="6" y1="6" x2="18" y2="18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+
+  <!-- ============================================================
+       AREA CENTRALE SPLIT-VIEW
+       ============================================================ -->
+  <main class="main-split" role="main">
+    
+    <!-- SINISTRA: GRAPH VIEW (65%) -->
+    <section class="graph-pane" id="graph-pane" aria-label="Mappa argomenti">
+      <div class="pane-header">
+        <h2 class="pane-title">Mappa Argomenti</h2>
+        <div class="pane-controls">
+          <label class="control-toggle" title="Mostra/nascondi etichette">
+            <input type="checkbox" id="graph-show-labels" checked>
+            <span class="toggle-slider"></span>
+            <span class="toggle-label">Etichette</span>
+          </label>
+          <label class="control-toggle" title="Cluster per argomento (compound nodes)">
+            <input type="checkbox" id="graph-cluster" checked>
+            <span class="toggle-slider"></span>
+            <span class="toggle-label">Cluster</span>
+          </label>
+          <select id="graph-layout" aria-label="Layout grafo" title="Algoritmo di layout">
+            <option value="cose-bilkent">CoSE-Bilkent</option>
+            <option value="cose">CoSE</option>
+            <option value="concentric">Concentrico</option>
+            <option value="grid">Griglia</option>
+          </select>
+          <button id="graph-fit" class="btn-icon" title="Adatta alla vista (F)" aria-label="Adatta grafo">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="14" y="3" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="3" y="14" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="14" y="14" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+          </button>
+        </div>
+      </div>
+      <div id="cy" class="graph-canvas"></div>
+      <div id="graph-legend" class="graph-legend" aria-label="Legenda grafo"></div>
+    </section>
+
+    <!-- DESTRA: RISULTATI / ANTEPRIMA (35%) -->
+    <aside class="results-pane" id="results-pane" aria-label="Risultati ricerca">
+      <div class="pane-header">
+        <h2 class="pane-title" id="results-title">Risultati</h2>
+        <span class="results-count" id="results-count" aria-live="polite"></span>
+      </div>
+      
+      <!-- Lista risultati -->
+      <div class="results-list" id="results-list" role="list" aria-label="Elenco documenti trovati">
+        <div class="results-empty" id="results-empty">
+          <svg viewBox="0 0 24 24" width="48" height="48" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.3"/><line x1="16" y1="16" x2="21" y2="21" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" opacity="0.3"/></svg>
+          <p>Nessun risultato</p>
+          <p class="hint">Digita nella ricerca o seleziona un nodo nel grafo</p>
+        </div>
+      </div>
+      
+      <!-- Paginazione -->
+      <nav class="pagination" id="pagination" aria-label="Paginazione risultati"></nav>
+    </aside>
+  </main>
+
+  <!-- ============================================================
+       READER MODAL (Document Viewer)
+       ============================================================ -->
+  <div id="reader-modal" class="reader-modal" role="dialog" aria-modal="true" aria-labelledby="reader-title" hidden>
+    <div class="reader-backdrop" tabindex="-1" aria-hidden="true"></div>
+    <div class="reader-panel">
+      <!-- Header reader -->
+      <header class="reader-header">
+        <div class="reader-meta" id="reader-meta"></div>
+        <div class="reader-actions">
+          <button class="btn-icon reader-nav-btn" id="reader-prev-match" aria-label="Occorrenza precedente" title="Precedente (⇧⌘G)">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><line x1="15" y1="18" x2="9" y2="12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="9" y1="12" x2="15" y2="6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          </button>
+          <button class="btn-icon reader-nav-btn" id="reader-next-match" aria-label="Occorrenza successiva" title="Successiva (⌘G)">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><line x1="9" y1="6" x2="15" y2="12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="15" y1="12" x2="9" y2="18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          </button>
+          <span class="match-counter" id="match-counter" aria-live="polite"></span>
+          <button class="btn-icon reader-close" id="reader-close" aria-label="Chiudi lettore (Esc)" title="Chiudi">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="6" y1="6" x2="18" y2="18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+      </header>
+      
+      <!-- Contenuto documento -->
+      <article class="reader-content" id="reader-content" role="article" aria-label="Testo documento"></article>
+      
+      <!-- Navigazione paragrafi -->
+      <nav class="reader-nav" id="reader-nav" aria-label="Navigazione paragrafi">
+        <button class="reader-nav-btn" id="reader-prev-para" aria-label="Paragrafo precedente">
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><line x1="15" y1="18" x2="9" y2="12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="9" y1="12" x2="15" y2="6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <span>Precedente</span>
+        </button>
+        <select id="reader-para-jump" aria-label="Vai a paragrafo"></select>
+        <button class="reader-nav-btn" id="reader-next-para" aria-label="Paragrafo successivo">
+          <span>Successivo</span>
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><line x1="9" y1="6" x2="15" y2="12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="15" y1="12" x2="9" y2="18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+      </nav>
+    </div>
+  </div>
+
+  <!-- ============================================================
+       TEMPLATES
+       ============================================================ -->
+  <template id="result-template">
+    <article class="result-card" role="listitem">
+      <header class="result-card-header">
+        <span class="result-type-badge"></span>
+        <h3 class="result-card-title"></h3>
+      </header>
+      <div class="result-card-meta">
+        <time class="result-card-date" datetime=""></time>
+        <span class="result-card-source"></span>
+      </div>
+      <div class="result-card-snippet"></div>
+      <footer class="result-card-footer">
+        <div class="result-card-tags"></div>
+      </footer>
+    </article>
+  </template>
+
+  <template id="tag-chip-template">
+    <span class="tag-chip"></span>
+  </template>
+
+  <template id="reader-meta-template">
+    <div class="reader-meta-row">
+      <span class="reader-type-badge"></span>
+      <time class="reader-date" datetime=""></time>
+      <span class="reader-source"></span>
+    </div>
+    <h1 id="reader-title" class="reader-title"></h1>
+    <div class="reader-tags" id="reader-tags"></div>
+  </template>
+
+  <script src="app.js"></script>
+</body>
+</html>

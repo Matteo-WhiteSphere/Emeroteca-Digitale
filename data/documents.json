@@ -1,0 +1,147 @@
+{
+  "documents": [
+    {
+      "id": "giornale-001",
+      "type": "giornale",
+      "title": "La Repubblica - 15 marzo 2024",
+      "date": "2024-03-15",
+      "source": "La Repubblica",
+      "tags": ["politica", "economia", "europee", "italia"],
+      "topics": ["politica italiana", "unione europea", "economia"],
+      "content": [
+        { "id": "p-1", "page": 1, "text": "ROMA — Il Consiglio dei ministri ha varato ieri sera il decreto legge sulle elezioni europee, fissando la data per l'8 e 9 giugno. La premier Meloni ha sottolineato l'importanza del voto per il futuro dell'Italia in Europa." },
+        { "id": "p-2", "page": 1, "text": "Il provvedimento introduce anche modifiche al sistema di voto per i cittadini italiani all'estero, semplificando le procedure di iscrizione nelle liste elettorali consolari." },
+        { "id": "p-3", "page": 2, "text": "Sul fronte economico, il ministro Giorgetti ha presentato le nuove stime del DEF: crescita PIL rivista al +0,8% per il 2024, deficit al 4,3%. \"Prudenza e realismo\", ha detto, \"in un contesto internazionale ancora incerto\"." },
+        { "id": "p-4", "page": 3, "text": "L'opposizione contesta i numeri: \"Sono previsioni ottimistiche che non tengono conto della stagnazione tedesca\". Schlein chiede un confronto parlamentare urgente sulla manovra." }
+      ],
+      "links": [
+        { "target": "appunto-001", "type": "riferimento" },
+        { "target": "libro-001", "type": "argomento" }
+      ]
+    },
+    {
+      "id": "giornale-002",
+      "type": "giornale",
+      "title": "Corriere della Sera - 16 marzo 2024",
+      "date": "2024-03-16",
+      "source": "Corriere della Sera",
+      "tags": ["politica", "economia", "lavoro", "italia"],
+      "topics": ["politica italiana", "lavoro", "economia"],
+      "content": [
+        { "id": "p-1", "page": 1, "text": "MILANO — La disoccupazione scende al 7,2% a febbraio, minimo dal 2008. I dati Istat mostrano 23,4 milioni di occupati, record storico. Ma cresce il part-time involontario: +4,3% su base annua." },
+        { "id": "p-2", "page": 2, "text": "Il mercato del lavoro mostra segnali contrastanti: aumentano i contratti a termine (+12%) mentre calano quelli indeterminati. I giovani sotto i 25 anni restano la fascia più colpita con disoccupazione al 21,8%." },
+        { "id": "p-3", "page": 3, "text": "Il ministro Calderone annuncia un piano da 2 miliardi per la formazione professionale: \"Dobbiamo colmare il mismatch tra competenze richieste e offerte\"." }
+      ],
+      "links": [
+        { "target": "giornale-001", "type": "argomento" }
+      ]
+    },
+    {
+      "id": "giornale-003",
+      "type": "giornale",
+      "title": "Il Sole 24 Ore - 14 marzo 2024",
+      "date": "2024-03-14",
+      "source": "Il Sole 24 Ore",
+      "tags": ["economia", "finanza", "pmi", "export"],
+      "topics": ["economia", "pmi", "export"],
+      "content": [
+        { "id": "p-1", "page": 1, "text": "L'export italiano chiude il 2023 a 626 miliardi, nuovo record storico. Trainano meccanica, farmaceutica, moda e agroalimentare. Germania, USA e Francia i primi mercati." },
+        { "id": "p-2", "page": 2, "text": "Le PMI esportatrici crescono del 3,5%: 185mila aziende vendono all'estero. Ma l'indagine Confindustria segnala rallentamento ordini per il Q1 2024." },
+        { "id": "p-3", "page": 3, "text": "Il costo dell'energia scende del 35% su base annua, dando ossigeno alle imprese energivore. Acciaio, ceramica, vetro i settori più beneficiati." }
+      ],
+      "links": [
+        { "target": "libro-001", "type": "argomento" }
+      ]
+    },
+    {
+      "id": "libro-001",
+      "type": "libro",
+      "title": "L'economia italiana nel XXI secolo",
+      "date": "2023-05-10",
+      "source": "Laterza",
+      "tags": ["economia", "italia", "storia", "politica"],
+      "topics": ["economia", "storia economica", "italia"],
+      "content": [
+        { "id": "p-1", "page": 1, "text": "Capitolo 1 - Le radici della stagnazione. L'economia italiana entra nel nuovo millennio con un fardello strutturale: bassa produttività, alto debito pubblico, divario Nord-Sud. Questi fattori, combinati con l'ingresso nell'euro, hanno compresso i margini di manovra." },
+        { "id": "p-2", "page": 5, "text": "Il decennio 2000-2010 segna la fine del \"miracolo italiano\". La crescita media annua crolla all'1,2% contro il 3,5% degli anni '90. La perdita di competitività manifatturiera verso Germania e Francia diventa strutturale." },
+        { "id": "p-3", "page": 12, "text": "La crisi del 2008 colpisce l'Italia in modo asimmetrico: il sistema bancario regge, ma il credito alle imprese si contrae del 15% in tre anni. Le PMI, ossatura del modello italiano, soffrono l'accesso al finanziamento." },
+        { "id": "p-4", "page": 18, "text": "Gli anni della \"grande recessione\" (2011-2013) vedono il PIL crollare del 9% cumulato. Il governo Monti vara riforme strutturali (Fornero, spending review) che stabilizzano i conti ma deprimono la domanda interna." },
+        { "id": "p-5", "page": 25, "text": "Il Recovery Fund (2021) rappresenta una svolta: 191 miliardi per l'Italia, condizionati a riforme. Il PNRR diventa il banco di prova per la capacità amministrativa dello Stato. Finora spesi solo il 18% dei fondi." }
+      ],
+      "links": [
+        { "target": "giornale-001", "type": "argomento" },
+        { "target": "appunto-002", "type": "riferimento" }
+      ]
+    },
+    {
+      "id": "libro-002",
+      "type": "libro",
+      "title": "Demografia e destino: l'inverno italiano",
+      "date": "2022-11-15",
+      "source": "Mondadori",
+      "tags": ["demografia", "italia", "sociologia", "futuro"],
+      "topics": ["demografia", "italia", "futuro"],
+      "content": [
+        { "id": "p-1", "page": 1, "text": "Introduzione - Il paese che invecchia. L'Italia ha la popolazione più anziana d'Europa: età media 46,2 anni, indice di vecchiaia 187%. Nel 2050 un italiano su tre avrà più di 65 anni. Non è solo statistica: è la fine di un modello sociale." },
+        { "id": "p-2", "page": 8, "text": "Capitolo 2 - La trappola della bassa natalità. Il tasso di fecondità (1,24 figli per donna) è tra i più bassi al mondo. Le cause: precarietà lavorativa, costo della casa, carenza servizi per l'infanzia, cultura aziendale ostile alla genitorialità." },
+        { "id": "p-3", "page": 15, "text": "L'emigrazione giovanile aggrava il quadro: 150mila under 35 all'anno lasciano l'Italia. Non tornano. Il paese forma medici, ingegneri, ricercatori che poi lavorano in Germania, UK, USA. Un trasferimento netto di capitale umano." }
+      ],
+      "links": []
+    },
+    {
+      "id": "appunto-001",
+      "type": "appunti",
+      "title": "Appunti: Elezioni europee 2024 - strategie partiti",
+      "date": "2024-03-10",
+      "source": "Personali",
+      "tags": ["politica", "europee", "strategia", "appunti"],
+      "topics": ["politica italiana", "unione europea"],
+      "content": [
+        { "id": "p-1", "page": 1, "text": "FdI: punta su sovranismo pragmatico, difesa interessi nazionali in UE, no a federalismo. Meloni candidato di bandiera? Probabile no, guida da Roma." },
+        { "id": "p-2", "page": 1, "text": "PD: Schlein spinge su sociale, clima, diritti. Alleanza con Verdi/SI. Rischio: base moderata non convinta. Liste aperte a società civile." },
+        { "id": "p-3", "page": 2, "text": "M5S: Conte cerca identità post-governo. Temi: salario minimo, sanità, pace. Elettorato volatile, forte al Sud. Incognita: alleanza PD?" },
+        { "id": "p-4", "page": 2, "text": "FI/LEGA: Forza Italia spinge su PPE, Tajani garanzia europeista. Lega Salvini: identità sovranista ma deve gestire elettorato nordista pro-Euro." },
+        { "id": "p-5", "page": 3, "text": "Terzo polo (Renzi/Calenda): lista unita? Difficile. Puntano su riformisti, competenza, agenda Draghi. Target: elettori moderati delusi da entrambi i poli." }
+      ],
+      "links": [
+        { "target": "giornale-001", "type": "riferimento" }
+      ]
+    },
+    {
+      "id": "appunto-002",
+      "type": "appunti",
+      "title": "Note su PNRR - criticità attuazione",
+      "date": "2024-02-20",
+      "source": "Personali",
+      "tags": ["economia", "pnrr", "italia", "appunti", "riforme"],
+      "topics": ["economia", "pnrr", "riforme"],
+      "content": [
+        { "id": "p-1", "page": 1, "text": "Missioni critiche: M2 (Transizione verde) - ritardi autorizzazioni ambientali, catene fornitura. M4 (Istruzione/Ricerca) - edilizia scolastica ferma, bandi deserti." },
+        { "id": "p-2", "page": 1, "text": "Governance: troppi livelli (Cabina regia, Ministeri, Regioni, Comuni). Conflitti competenze. Manca project management centralizzato." },
+        { "id": "p-3", "page": 2, "text": "Capacità amministrativa: PA sotto organico (-300k dipendenti vs 2008). Concorsi lenti. Digitalizzazione incompleta. Servono 50k assunzioni tecniche." },
+        { "id": "p-4", "page": 2, "text": "Riforme orizzontali: Giustizia (tempi processi), PA (reclutamento), Concorrenza (servizi pubblici locali). Slittano per resistenze corporative." },
+        { "id": "p-5", "page": 3, "text": "Rischio disimpegno fondi: scadenza 2026 inderogabile. A oggi speso ~18%. Serve accelerazione 3x. Possibile rimodulazione obiettivi?" }
+      ],
+      "links": [
+        { "target": "libro-001", "type": "riferimento" }
+      ]
+    },
+    {
+      "id": "altro-001",
+      "type": "altro",
+      "title": "Report ISTAT - Situazione demografica 2023",
+      "date": "2024-01-15",
+      "source": "ISTAT",
+      "tags": ["demografia", "statistiche", "italia", "report"],
+      "topics": ["demografia", "italia"],
+      "content": [
+        { "id": "p-1", "page": 1, "text": "Al 1° gennaio 2024 la popolazione residente in Italia è di 58,99 milioni (-0,3% su 2023). Saldo naturale -320mila (nati 379k, morti 699k). Saldo migratorio +180mila." },
+        { "id": "p-2", "page": 2, "text": "Natalità: 379mila nati nel 2023, minimo storico dall'Unità. Fecondità 1,20. Età media alla prima nascita 31,6 anni. Tutte le regioni in calo, meno Trentino-Alto Adige." },
+        { "id": "p-3", "page": 3, "text": "Struttura per età: 0-14 anni 12,4%, 15-64 anni 63,2%, 65+ anni 24,4%. Indice dipendenza totale 58,2%. Nel 2050 previsto 65+ al 34,5%." }
+      ],
+      "links": [
+        { "target": "libro-002", "type": "argomento" }
+      ]
+    }
+  ]
+}
