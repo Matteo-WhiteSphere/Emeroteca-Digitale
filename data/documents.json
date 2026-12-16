@@ -8172,7 +8172,38 @@
           "type": "riferimento"
         }
       ]
+    },
+    {
+      "id": "appunto-cervetto-strategia-marxismo-437",
+      "type": "libro",
+      "title": "Strategia e marxismo: quaderni - pag. 437",
+      "date": "2026-12-16",
+      "source": "Arrigo Cervetto - Strategia e marxismo: quaderni",
+      "pages": [
+        437
+      ],
+      "tags": [
+        "marxismo",
+        "materialismo",
+        "lenin",
+        "cervetto",
+        "azione",
+        "dialettica",
+        "storia",
+        "politica"
+      ],
+      "topics": [
+        "teoria marxista",
+        "strategia",
+        "leninismo"
+      ],
+      "content": [
+        {
+          "id": "p-1",
+          "page": 437,
+          "text": "Sono un materialista e non credo che un individuo possa fare quello che solo una forza collettiva può fare. Non credo neppure che possa conoscere più di quanto una forza collettiva può essere in grado di conoscere. Non lo presumo per nessuno e tanto meno per me. Se c'è un ruolo della personalità nella storia, questo non è tanto quello di vedere ciò che altri non vedono, quanto quello di agire in modo che altri agiscano in un determinato senso. Le previsioni rimangono tali e non muovono gli uomini. L'azione invece interviene nel processo materialistico della coscienza. A volte tener conto delle opinioni degli altri, ognuna delle quali riflette un aspetto della realtà, significa rimanere paralizzati nell'azione. Lenin esemplifica magnificamente questo stallo dell'operare politico quando sostiene la formula: \"Agire, poi si vedrà\". Non è presunzione razionalistica, è dialettica materialistica. Occorre agire affinché gli altri si trovino di fronte ad una situazione di fatto. Per fare questo bisogna imporsi non tanto con gli argomenti quanto con la volontà."
+        }
+      ]
     }
-    
   ]
 }

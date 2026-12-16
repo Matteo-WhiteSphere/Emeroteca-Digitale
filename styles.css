@@ -490,3 +490,19 @@ mark {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+/* Chiedi */
+.ask-open { height: 30px; padding: 0 14px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-size: 0.8rem; font-weight: 500; }
+.ask-title { font-family: var(--f-display); font-weight: 400; font-size: 1.4rem; }
+.ask-form { display: flex; flex-direction: column; gap: 8px; padding: 16px 24px; border-bottom: 1px solid var(--line); }
+.ask-form input { height: 38px; padding: 0 12px; background: var(--bg); border: 1px solid var(--line-2); border-radius: var(--r-md); outline: none; }
+.ask-form input:focus { border-color: var(--accent); }
+.ask-row { display: flex; justify-content: flex-end; }
+.ask-row button { height: 36px; padding: 0 20px; border-radius: var(--r-md); background: var(--accent); color: var(--accent-ink); }
+.ask-row button:disabled { opacity: .4; }
+.ask-answer { padding: 24px 24px 0; font-family: var(--f-read); font-size: 1.08rem; line-height: 1.7; white-space: pre-wrap; }
+.cite { min-width: 18px; padding: 0 4px; margin: 0 2px; border-radius: 4px; background: var(--accent-soft); font-family: var(--f-mono); font-size: 0.7rem; vertical-align: super; }
+.ask-sources { display: flex; flex-direction: column; padding: 16px; }
+.ask-source { display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 12px 8px; border-top: 1px solid var(--line); font-size: 0.82rem; color: var(--text-2); }
+.ask-source:hover { background: var(--accent-soft); }
+.ask-ref { font-family: var(--f-mono); font-size: 0.68rem; color: var(--text-3); }

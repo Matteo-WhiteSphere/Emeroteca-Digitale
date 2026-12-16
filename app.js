@@ -977,6 +977,9 @@
     els.tagsToggle.attr('aria-expanded', 'false');
   }
 
+  // Accesso per ask.js
+  window.Emeroteca = { docs: () => state.documents, open: openReader };
+
   // =========================================================================
   // INIT
   // =========================================================================

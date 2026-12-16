@@ -3,6 +3,15 @@
   publish = "."
   command = ""
 
+[functions]
+  directory = "netlify/functions"
+
+[[redirects]]
+  from = "/netlify/*"
+  to = "/404.html"
+  status = 404
+  force = true
+
 # Script OCR e configurazione locale non vanno serviti dal sito
 [[redirects]]
   from = "/tools/*"

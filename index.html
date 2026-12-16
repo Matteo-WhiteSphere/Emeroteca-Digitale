@@ -39,6 +39,7 @@
     </div>
 
     <div class="header-actions">
+    <button type="button" class="ask-open" id="ask-open">Chiedi</button>
     <button type="button" class="lang-btn notranslate" id="lang-toggle" translate="no" aria-pressed="false" title="Translate to English">
       <span data-lang="it">IT</span><span data-lang="en">EN</span>
     </button>
@@ -177,6 +178,27 @@
   <!-- Traduzione: ponte per le etichette del grafo (disegnato su canvas, Google non lo vede) -->
   <div id="i18n-bridge" aria-hidden="true"></div>
   <div id="google-translate" hidden></div>
+  <div id="ask-panel" class="reader" role="dialog" aria-modal="true" aria-labelledby="ask-title" hidden>
+    <div class="reader-backdrop" id="ask-backdrop"></div>
+    <div class="reader-sheet">
+      <header class="reader-bar">
+        <h2 class="ask-title" id="ask-title">Chiedi all'Emeroteca</h2>
+        <button type="button" class="icon-btn" id="ask-close" aria-label="Chiudi (Esc)">✕</button>
+      </header>
+      <form class="ask-form" id="ask-form">
+        <input type="text" id="ask-question" placeholder="Es. Cosa si dice sulle armi cyber?" aria-label="Domanda" maxlength="600" autocomplete="off">
+        <div class="ask-row">
+          <button type="submit" id="ask-send">Chiedi</button>
+        </div>
+      </form>
+      <div class="reader-scroll">
+        <div class="ask-answer" id="ask-answer" aria-live="polite"></div>
+        <div class="ask-sources" id="ask-sources"></div>
+      </div>
+    </div>
+  </div>
+
   <script src="app.js"></script>
+  <script src="ask.js"></script>
 </body>
 </html>
