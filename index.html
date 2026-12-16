@@ -23,7 +23,7 @@
        ============================================================ -->
   <header class="topbar" role="banner">
     <a class="brand" href="#" aria-label="Emeroteca Digitale, home">
-      <span class="brand-name">Emeroteca</span>
+      <span class="brand-name notranslate" translate="no">Emeroteca</span>
       <span class="brand-meta"><span id="doc-count-total">0</span> doc</span>
     </a>
 
@@ -38,6 +38,10 @@
       <div id="search-suggestions" class="suggestions" role="listbox" aria-label="Suggerimenti"></div>
     </div>
 
+    <div class="header-actions">
+    <button type="button" class="lang-btn notranslate" id="lang-toggle" translate="no" aria-pressed="false" title="Translate to English">
+      <span data-lang="it">IT</span><span data-lang="en">EN</span>
+    </button>
     <div class="theme-switch" role="group" aria-label="Palette colori">
       <button type="button" class="theme-opt" data-theme-set="mono" aria-pressed="true" title="Palette Mono">
         <span class="swatch swatch-mono" aria-hidden="true"></span><span class="theme-label">Mono</span>
@@ -45,6 +49,7 @@
       <button type="button" class="theme-opt" data-theme-set="crimson" aria-pressed="false" title="Palette Cremisi">
         <span class="swatch swatch-crimson" aria-hidden="true"></span><span class="theme-label">Cremisi</span>
       </button>
+    </div>
     </div>
   </header>
 
@@ -169,6 +174,9 @@
     </div>
   </div>
 
+  <!-- Traduzione: ponte per le etichette del grafo (disegnato su canvas, Google non lo vede) -->
+  <div id="i18n-bridge" aria-hidden="true"></div>
+  <div id="google-translate" hidden></div>
   <script src="app.js"></script>
 </body>
 </html>

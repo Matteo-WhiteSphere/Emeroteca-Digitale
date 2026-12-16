@@ -120,6 +120,52 @@
   }
 
   // =========================================================================
+  // TRADUZIONE (Google Translate, IT → EN)
+  // Il widget legge il cookie "googtrans": si imposta e si ricarica la pagina.
+  // La ricerca resta sui testi originali italiani.
+  // =========================================================================
+  const isEnglish = () => localStorage.getItem('emeroteca-lang') === 'en';
+
+  function setLangCookie(value) {
+    const base = 'googtrans=' + value + ';path=/' + (value ? '' : ';expires=Thu, 01 Jan 1970 00:00:00 GMT');
+    document.cookie = base;
+    const parts = location.hostname.split('.');
+    if (parts.length > 1) document.cookie = base + ';domain=.' + parts.slice(-2).join('.');
+  }
+
+  function initTranslation() {
+    const en = isEnglish();
+    $('#lang-toggle').attr('aria-pressed', String(en)).on('click', () => {
+      localStorage.setItem('emeroteca-lang', en ? 'it' : 'en');
+      setLangCookie(en ? '' : '/it/en');
+      location.reload();
+    });
+    setLangCookie(en ? '/it/en' : '');
+    if (!en) return;
+    window.googleTranslateElementInit = () =>
+      new google.translate.TranslateElement({ pageLanguage: 'it', includedLanguages: 'en', autoDisplay: false }, 'google-translate');
+    $('<script>', { src: 'https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit' }).appendTo(document.head);
+    const bridge = document.getElementById('i18n-bridge');
+    new MutationObserver(debounce(applyGraphTranslation, 200)).observe(bridge, { childList: true, subtree: true, characterData: true });
+  }
+
+  // Etichette del grafo: copiate nel DOM (dove Google le traduce) e rilette
+  function fillBridge(cy) {
+    if (!isEnglish()) return;
+    const bridge = $('#i18n-bridge').empty();
+    cy.nodes().forEach(n => $('<span>').attr('data-node', n.id()).text(n.data('label')).appendTo(bridge));
+  }
+  function applyGraphTranslation() {
+    const cy = state.graph.cy; if (!cy) return;
+    cy.batch(() => {
+      $('#i18n-bridge > span').each(function () {
+        const n = cy.getElementById(this.dataset.node), text = this.textContent.trim();
+        if (text && n.length) n.data('label', text);
+      });
+    });
+  }
+
+  // =========================================================================
   // DATA
   // =========================================================================
   async function loadDocuments() {
@@ -296,7 +342,7 @@
       const d = r.doc;
       const para = d.content[r.paraIndex];
       const where = q && para ? `<div class="result-where">p. ${escapeHtml(para.page)} · § ${r.paraIndex + 1}</div>` : '';
-      const tags = d.tags.slice(0, 4).map(t => `<span class="tag">${escapeHtml(t)}</span>`).join('');
+      const tags = d.tags.slice(0, 4).map(t => `<span class="tag" data-tag="${escapeHtml(t)}">${escapeHtml(t)}</span>`).join('');
       return `
         <button type="button" class="result" role="listitem" data-doc-id="${escapeHtml(d.id)}" data-para="${r.paraIndex}" style="animation-delay:${Math.min(i, 10) * 18}ms">
           <div class="result-meta">
@@ -639,6 +685,7 @@
 
     renderLegend();
     highlightGraph();
+    fillBridge(cy);
   }
 
   function focusNode(node, on) {
@@ -702,7 +749,7 @@
         <span>${escapeHtml(docDate(doc))}</span>
         <span>${plural(doc.content.length, 'paragrafo', 'paragrafi')}</span>
         <span>${pages.length > 1 ? `pp. ${pages[0]}–${pages[pages.length - 1]}` : `p. ${pages[0] ?? 1}`}</span>
-        <span>${escapeHtml(doc.id)}</span>
+        <span class="notranslate" translate="no">${escapeHtml(doc.id)}</span>
         ${doc.scans && doc.scans.length ? `<span title="Foto originali della pagina">scan: ${doc.scans.map(escapeHtml).join(', ')}</span>` : ''}
       </div>
       ${doc.tags.length ? `<div class="reader-tags">${doc.tags.map(t => `<button type="button" class="tag" data-tag="${escapeHtml(t)}">${escapeHtml(t)}</button>`).join('')}</div>` : ''}`);
@@ -877,7 +924,7 @@
 
     // Risultati
     els.resultsList.on('click', '.result', function () { openReader(this.dataset.docId, state.query, +this.dataset.para); });
-    els.resultsList.on('click', '.result .tag', function (e) { e.stopPropagation(); toggleTagFilter($(this).text(), true); });
+    els.resultsList.on('click', '.result .tag', function (e) { e.stopPropagation(); toggleTagFilter(this.dataset.tag, true); });
     els.resultsList.on('mouseenter', '.result', function () { if (state.graph.cy) focusNode(state.graph.cy.getElementById(this.dataset.docId), true); });
     els.resultsList.on('mouseleave', '.result', function () { if (state.graph.cy) focusNode(state.graph.cy.getElementById(this.dataset.docId), false); });
 
@@ -936,6 +983,7 @@
   $(function () {
     cacheElements();
     setTheme(getTheme());
+    initTranslation();
     bindEvents();
     loadDocuments();
   });
