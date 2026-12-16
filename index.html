@@ -178,23 +178,40 @@
   <!-- Traduzione: ponte per le etichette del grafo (disegnato su canvas, Google non lo vede) -->
   <div id="i18n-bridge" aria-hidden="true"></div>
   <div id="google-translate" hidden></div>
-  <div id="ask-panel" class="reader" role="dialog" aria-modal="true" aria-labelledby="ask-title" hidden>
+  <div id="ask-panel" class="agent" role="dialog" aria-modal="true" aria-labelledby="ask-title" hidden>
     <div class="reader-backdrop" id="ask-backdrop"></div>
-    <div class="reader-sheet">
-      <header class="reader-bar">
-        <h2 class="ask-title" id="ask-title">Chiedi all'Emeroteca</h2>
+    <div class="agent-sheet">
+      <header class="agent-bar">
+        <span class="agent-orb" aria-hidden="true"></span>
+        <div class="agent-id">
+          <h2 id="ask-title">Archivista</h2>
+          <p>Risponde solo con i testi dell'Emeroteca</p>
+        </div>
+        <button type="button" class="agent-btn" id="ask-new">Nuova chat</button>
         <button type="button" class="icon-btn" id="ask-close" aria-label="Chiudi (Esc)">✕</button>
       </header>
-      <form class="ask-form" id="ask-form">
-        <input type="text" id="ask-question" placeholder="Es. Cosa si dice sulle armi cyber?" aria-label="Domanda" maxlength="600" autocomplete="off">
-        <div class="ask-row">
-          <button type="submit" id="ask-send">Chiedi</button>
+      <div class="agent-scroll" id="ask-scroll">
+        <div class="agent-empty" id="ask-empty">
+          <span class="agent-orb big" aria-hidden="true"></span>
+          <h3>Cosa vuoi ritrovare?</h3>
+          <div class="agent-suggest">
+            <button type="button">Cosa si dice sulle armi cyber?</button>
+            <button type="button">Cosa scrisse Cervetto nei suoi quaderni?</button>
+            <button type="button">Come viene analizzata la Germania di Merz?</button>
+          </div>
         </div>
-      </form>
-      <div class="reader-scroll">
-        <div class="ask-answer" id="ask-answer" aria-live="polite"></div>
-        <div class="ask-sources" id="ask-sources"></div>
+        <div class="agent-thread" id="ask-thread" aria-live="polite"></div>
       </div>
+      <form class="agent-composer" id="ask-form">
+        <div class="agent-box">
+          <textarea id="ask-question" rows="1" placeholder="Fai una domanda all'archivio…" aria-label="Domanda" maxlength="600"></textarea>
+          <button type="submit" id="ask-send" aria-label="Invia">
+            <svg class="i-send" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg class="i-stop" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/></svg>
+          </button>
+        </div>
+        <p class="agent-note">Ogni domanda è indipendente. L'AI può sbagliare: controlla le fonti.</p>
+      </form>
     </div>
   </div>
 
