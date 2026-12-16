@@ -6,220 +6,168 @@
   <title>Emeroteca Digitale</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Merriweather:ital,wght@0,300;0,400;0,700;1,400&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
   <!-- Librerie via CDN -->
   <script src="https://cdn.jsdelivr.net/npm/jquery@3.7.1/dist/jquery.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/fuse.js@7.0.0/dist/fuse.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/cytoscape@3.30.0/dist/cytoscape.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/cose-bilkent@4.1.0/cytoscape-cose-bilkent.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/layout-base@1.0.2/layout-base.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/cose-base@1.0.3/cose-base.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/cytoscape-cose-bilkent@4.1.0/cytoscape-cose-bilkent.js"></script>
 </head>
 <body>
+
   <!-- ============================================================
-       HEADER FISSO
+       HEADER
        ============================================================ -->
-  <header class="header" role="banner">
-    <div class="header-left">
-      <h1 class="logo" aria-label="Emeroteca Digitale Home">
-        <span class="logo-main">EMEROTECA</span>
-        <span class="logo-sub">ARCHIVIO</span>
-      </h1>
+  <header class="topbar" role="banner">
+    <a class="brand" href="#" aria-label="Emeroteca Digitale, home">
+      <span class="brand-name">Emeroteca</span>
+      <span class="brand-meta"><span id="doc-count-total">0</span> doc</span>
+    </a>
+
+    <div class="search" role="search">
+      <label for="search-input" class="sr-only">Cerca nell'emeroteca</label>
+      <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      <input type="search" id="search-input"
+             placeholder="Cerca articoli, pagine di libri, appunti…"
+             autocomplete="off" spellcheck="false"
+             aria-autocomplete="list" aria-controls="search-suggestions">
+      <kbd class="search-kbd" aria-hidden="true">⌘K</kbd>
+      <div id="search-suggestions" class="suggestions" role="listbox" aria-label="Suggerimenti"></div>
     </div>
-    
-    <div class="header-center">
-      <div class="search-wrapper" role="search">
-        <label for="search-input" class="sr-only">Cerca nell'emeroteca</label>
-        <svg class="search-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="1.5"/><line x1="16" y1="16" x2="21" y2="21" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-        <input 
-          type="search" 
-          id="search-input" 
-          placeholder="Cerca articoli, pagine, appunti… (⌘K per focus)"
-          autocomplete="off"
-          aria-label="Ricerca full-text"
-          aria-autocomplete="list"
-          aria-controls="search-suggestions"
-        >
-        <div id="search-suggestions" class="search-suggestions" aria-live="polite" role="listbox"></div>
-        <kbd class="search-shortcut" aria-hidden="true">⌘K</kbd>
-      </div>
-    </div>
-    
-    <div class="header-right">
-      <div class="doc-counter" aria-live="polite" aria-label="Documenti totali">
-        <span id="doc-count-total">0</span> documenti
-      </div>
-      <button 
-        id="theme-toggle" 
-        class="theme-toggle" 
-        aria-label="Cambia tema (Ctrl+T)" 
-        aria-pressed="false"
-        title="Cambia tema (Ctrl+T)"
-      >
-        <svg class="icon-mono" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="5" fill="currentColor"/><g stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></g></svg>
-        <svg class="icon-crimson" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.389 5.389 0 0 1-4.4 2.26 5.403 5.403 0 0 1-3.14-9.8c-.44-.06-.9-.1-1.36-.1z"/></svg>
+
+    <div class="theme-switch" role="group" aria-label="Palette colori">
+      <button type="button" class="theme-opt" data-theme-set="mono" aria-pressed="true" title="Palette Mono">
+        <span class="swatch swatch-mono" aria-hidden="true"></span><span class="theme-label">Mono</span>
+      </button>
+      <button type="button" class="theme-opt" data-theme-set="crimson" aria-pressed="false" title="Palette Cremisi">
+        <span class="swatch swatch-crimson" aria-hidden="true"></span><span class="theme-label">Cremisi</span>
       </button>
     </div>
   </header>
 
   <!-- ============================================================
-       BARRA FILTRI FACETTATI
+       FILTRI
        ============================================================ -->
-  <div class="filter-bar" id="filter-bar" role="navigation" aria-label="Filtri facettati">
-    <div class="filter-group filter-types" role="group" aria-label="Filtra per tipo documento">
-      <button type="button" class="filter-pill active" data-type="" aria-pressed="true">Tutti</button>
-      <button type="button" class="filter-pill" data-type="giornale" aria-pressed="false">Giornale</button>
-      <button type="button" class="filter-pill" data-type="libro" aria-pressed="false">Libro</button>
-      <button type="button" class="filter-pill" data-type="appunti" aria-pressed="false">Appunti</button>
-      <button type="button" class="filter-pill" data-type="altro" aria-pressed="false">Altro</button>
+  <nav class="filters" aria-label="Filtri">
+    <div class="type-tabs" id="type-tabs" role="group" aria-label="Tipo documento">
+      <button type="button" class="type-tab is-active" data-type="" aria-pressed="true">Tutti <span class="count" data-count=""></span></button>
+      <button type="button" class="type-tab" data-type="giornale" aria-pressed="false"><i class="glyph giornale" aria-hidden="true"></i>Giornali <span class="count" data-count="giornale"></span></button>
+      <button type="button" class="type-tab" data-type="libro" aria-pressed="false"><i class="glyph libro" aria-hidden="true"></i>Libri <span class="count" data-count="libro"></span></button>
+      <button type="button" class="type-tab" data-type="appunti" aria-pressed="false"><i class="glyph appunti" aria-hidden="true"></i>Appunti <span class="count" data-count="appunti"></span></button>
+      <button type="button" class="type-tab" data-type="altro" aria-pressed="false"><i class="glyph altro" aria-hidden="true"></i>Altro <span class="count" data-count="altro"></span></button>
     </div>
-    <div class="filter-group filter-tags" role="group" aria-label="Filtra per tag">
-      <select id="filter-tags" multiple aria-label="Seleziona tag" size="1" placeholder="Tag…"></select>
+
+    <div class="filter-controls">
+      <div class="popover-wrap">
+        <button type="button" class="ctrl" id="tags-toggle" aria-expanded="false" aria-controls="tags-popover">
+          Tag <span class="ctrl-badge" id="tags-badge" hidden></span>
+          <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <div class="popover" id="tags-popover" hidden>
+          <input type="text" class="popover-search" id="tags-search" placeholder="Filtra tag…" aria-label="Filtra tag">
+          <div class="tag-cloud" id="tags-list" role="group" aria-label="Tag"></div>
+        </div>
+      </div>
+
+      <label class="ctrl ctrl-select">
+        <span class="sr-only">Fonte</span>
+        <select id="filter-source" aria-label="Fonte"><option value="">Tutte le fonti</option></select>
+      </label>
+
+      <div class="ctrl ctrl-dates" role="group" aria-label="Intervallo date">
+        <input type="date" id="filter-date-from" aria-label="Dal">
+        <span aria-hidden="true">→</span>
+        <input type="date" id="filter-date-to" aria-label="Al">
+      </div>
+
+      <button type="button" class="ctrl ctrl-ghost" id="clear-filters" hidden>Azzera</button>
     </div>
-    <div class="filter-group filter-date" role="group" aria-label="Filtra per data">
-      <input type="date" id="filter-date-from" aria-label="Dal" placeholder="Dal">
-      <span class="date-separator" aria-hidden="true">–</span>
-      <input type="date" id="filter-date-to" aria-label="Al" placeholder="Al">
-    </div>
-    <div class="filter-group filter-source" role="group" aria-label="Filtra per fonte">
-      <select id="filter-source" aria-label="Fonte">
-        <option value="">Tutte le fonti</option>
-      </select>
-    </div>
-    <button id="clear-filters" class="btn-clear" aria-label="Pulisci tutti i filtri" title="Pulisci filtri">
-      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="6" y1="6" x2="18" y2="18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-    </button>
-  </div>
+  </nav>
 
   <!-- ============================================================
-       AREA CENTRALE SPLIT-VIEW
+       MAIN: GRAFO + RISULTATI
        ============================================================ -->
-  <main class="main-split" role="main">
-    
-    <!-- SINISTRA: GRAPH VIEW (65%) -->
-    <section class="graph-pane" id="graph-pane" aria-label="Mappa argomenti">
-      <div class="pane-header">
-        <h2 class="pane-title">Mappa Argomenti</h2>
-        <div class="pane-controls">
-          <label class="control-toggle" title="Mostra/nascondi etichette">
-            <input type="checkbox" id="graph-show-labels" checked>
-            <span class="toggle-slider"></span>
-            <span class="toggle-label">Etichette</span>
-          </label>
-          <label class="control-toggle" title="Cluster per argomento (compound nodes)">
-            <input type="checkbox" id="graph-cluster" checked>
-            <span class="toggle-slider"></span>
-            <span class="toggle-label">Cluster</span>
-          </label>
-          <select id="graph-layout" aria-label="Layout grafo" title="Algoritmo di layout">
-            <option value="cose-bilkent">CoSE-Bilkent</option>
-            <option value="cose">CoSE</option>
-            <option value="concentric">Concentrico</option>
-            <option value="grid">Griglia</option>
-          </select>
-          <button id="graph-fit" class="btn-icon" title="Adatta alla vista (F)" aria-label="Adatta grafo">
-            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="14" y="3" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="3" y="14" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="14" y="14" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
-          </button>
-        </div>
-      </div>
+  <main class="workspace">
+    <section class="graph" aria-label="Mappa argomenti">
       <div id="cy" class="graph-canvas"></div>
-      <div id="graph-legend" class="graph-legend" aria-label="Legenda grafo"></div>
+
+      <div class="graph-toolbar" role="toolbar" aria-label="Controlli grafo">
+        <label class="switch" title="Mostra/nascondi etichette">
+          <input type="checkbox" id="graph-show-labels" checked><span class="switch-track" aria-hidden="true"></span>Etichette
+        </label>
+        <label class="switch" title="Mostra argomenti e tag come nodi">
+          <input type="checkbox" id="graph-cluster" checked><span class="switch-track" aria-hidden="true"></span>Tag
+        </label>
+        <span class="toolbar-sep" aria-hidden="true"></span>
+        <select id="graph-layout" aria-label="Layout del grafo">
+          <option value="sphere">Sfera</option>
+          <option value="cose-bilkent">Organico</option>
+          <option value="cose">Forze</option>
+          <option value="concentric">Concentrico</option>
+          <option value="grid">Griglia</option>
+        </select>
+        <button type="button" class="icon-btn" id="graph-fit" title="Adatta alla vista (F)" aria-label="Adatta il grafo alla vista">
+          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+
+      <div id="graph-legend" class="graph-legend" aria-label="Legenda"></div>
     </section>
 
-    <!-- DESTRA: RISULTATI / ANTEPRIMA (35%) -->
-    <aside class="results-pane" id="results-pane" aria-label="Risultati ricerca">
-      <div class="pane-header">
-        <h2 class="pane-title" id="results-title">Risultati</h2>
+    <aside class="results" aria-label="Risultati">
+      <header class="results-head">
+        <h2 class="results-title" id="results-title">Archivio</h2>
         <span class="results-count" id="results-count" aria-live="polite"></span>
+      </header>
+      <div class="results-list" id="results-list" role="list"></div>
+      <div class="results-empty" id="results-empty" hidden>
+        <p class="empty-title">Nessun documento</p>
+        <p class="empty-hint">Prova con un'altra parola o azzera i filtri.</p>
       </div>
-      
-      <!-- Lista risultati -->
-      <div class="results-list" id="results-list" role="list" aria-label="Elenco documenti trovati">
-        <div class="results-empty" id="results-empty">
-          <svg viewBox="0 0 24 24" width="48" height="48" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.3"/><line x1="16" y1="16" x2="21" y2="21" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" opacity="0.3"/></svg>
-          <p>Nessun risultato</p>
-          <p class="hint">Digita nella ricerca o seleziona un nodo nel grafo</p>
-        </div>
-      </div>
-      
-      <!-- Paginazione -->
-      <nav class="pagination" id="pagination" aria-label="Paginazione risultati"></nav>
+      <nav class="pagination" id="pagination" aria-label="Paginazione"></nav>
     </aside>
   </main>
 
   <!-- ============================================================
-       READER MODAL (Document Viewer)
+       READER
        ============================================================ -->
-  <div id="reader-modal" class="reader-modal" role="dialog" aria-modal="true" aria-labelledby="reader-title" hidden>
-    <div class="reader-backdrop" tabindex="-1" aria-hidden="true"></div>
-    <div class="reader-panel">
-      <!-- Header reader -->
-      <header class="reader-header">
-        <div class="reader-meta" id="reader-meta"></div>
-        <div class="reader-actions">
-          <button class="btn-icon reader-nav-btn" id="reader-prev-match" aria-label="Occorrenza precedente" title="Precedente (⇧⌘G)">
-            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><line x1="15" y1="18" x2="9" y2="12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="9" y1="12" x2="15" y2="6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-          </button>
-          <button class="btn-icon reader-nav-btn" id="reader-next-match" aria-label="Occorrenza successiva" title="Successiva (⌘G)">
-            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><line x1="9" y1="6" x2="15" y2="12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="15" y1="12" x2="9" y2="18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-          </button>
-          <span class="match-counter" id="match-counter" aria-live="polite"></span>
-          <button class="btn-icon reader-close" id="reader-close" aria-label="Chiudi lettore (Esc)" title="Chiudi">
-            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="6" y1="6" x2="18" y2="18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+  <div id="reader-modal" class="reader" role="dialog" aria-modal="true" aria-labelledby="reader-title" hidden>
+    <div class="reader-backdrop" id="reader-backdrop"></div>
+    <div class="reader-sheet">
+      <header class="reader-bar">
+        <div class="reader-crumb" id="reader-crumb"></div>
+        <div class="reader-tools">
+          <div class="match-nav" id="match-nav">
+            <button type="button" class="icon-btn" id="reader-prev-match" aria-label="Occorrenza precedente" title="Precedente (⇧⌘G)">
+              <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <span class="match-counter" id="match-counter" aria-live="polite"></span>
+            <button type="button" class="icon-btn" id="reader-next-match" aria-label="Occorrenza successiva" title="Successiva (⌘G)">
+              <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+          </div>
+          <select id="reader-para-jump" aria-label="Vai a paragrafo"></select>
+          <button type="button" class="icon-btn" id="reader-close" aria-label="Chiudi (Esc)" title="Chiudi (Esc)">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
           </button>
         </div>
       </header>
-      
-      <!-- Contenuto documento -->
-      <article class="reader-content" id="reader-content" role="article" aria-label="Testo documento"></article>
-      
-      <!-- Navigazione paragrafi -->
-      <nav class="reader-nav" id="reader-nav" aria-label="Navigazione paragrafi">
-        <button class="reader-nav-btn" id="reader-prev-para" aria-label="Paragrafo precedente">
-          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><line x1="15" y1="18" x2="9" y2="12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="9" y1="12" x2="15" y2="6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-          <span>Precedente</span>
-        </button>
-        <select id="reader-para-jump" aria-label="Vai a paragrafo"></select>
-        <button class="reader-nav-btn" id="reader-next-para" aria-label="Paragrafo successivo">
-          <span>Successivo</span>
-          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><line x1="9" y1="6" x2="15" y2="12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="15" y1="12" x2="9" y2="18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-        </button>
-      </nav>
+
+      <div class="reader-scroll" id="reader-scroll">
+        <div class="reader-head" id="reader-head"></div>
+        <article class="reader-body" id="reader-content"></article>
+      </div>
+
+      <footer class="reader-foot">
+        <button type="button" class="ctrl ctrl-ghost" id="reader-prev-para">←<span class="lbl"> Paragrafo precedente</span></button>
+        <span class="reader-pos" id="reader-pos"></span>
+        <button type="button" class="ctrl ctrl-ghost" id="reader-next-para"><span class="lbl">Paragrafo successivo </span>→</button>
+      </footer>
     </div>
   </div>
-
-  <!-- ============================================================
-       TEMPLATES
-       ============================================================ -->
-  <template id="result-template">
-    <article class="result-card" role="listitem">
-      <header class="result-card-header">
-        <span class="result-type-badge"></span>
-        <h3 class="result-card-title"></h3>
-      </header>
-      <div class="result-card-meta">
-        <time class="result-card-date" datetime=""></time>
-        <span class="result-card-source"></span>
-      </div>
-      <div class="result-card-snippet"></div>
-      <footer class="result-card-footer">
-        <div class="result-card-tags"></div>
-      </footer>
-    </article>
-  </template>
-
-  <template id="tag-chip-template">
-    <span class="tag-chip"></span>
-  </template>
-
-  <template id="reader-meta-template">
-    <div class="reader-meta-row">
-      <span class="reader-type-badge"></span>
-      <time class="reader-date" datetime=""></time>
-      <span class="reader-source"></span>
-    </div>
-    <h1 id="reader-title" class="reader-title"></h1>
-    <div class="reader-tags" id="reader-tags"></div>
-  </template>
 
   <script src="app.js"></script>
 </body>
