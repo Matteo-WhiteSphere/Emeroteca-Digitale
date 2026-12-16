@@ -1,1019 +1,943 @@
 /* ==========================================================================
-   EMEROTECA DIGITALE — App principale (Redesign)
-   Split-view: Graph (sinistra) + Results (destra) + Reader Modal
+   EMEROTECA DIGITALE — App
+   Ricerca (Fuse.js) + Mappa argomenti (Cytoscape.js) + Lettore.
+   jQuery per il DOM; nessun build step.
+
+   Deep link (utili anche alle AI):
+     #doc:<id>                 apre un documento
+     #doc:<id>:<paraId>        apre e porta al paragrafo (es. #doc:libro-001:p-4)
+     #doc:<id>:<paraId>:<q>    idem, evidenziando <q>
+     #search:<q>               esegue una ricerca
+     #topic:<argomento>        filtra per argomento/tag
    ========================================================================== */
 
-(() => {
+(function ($) {
   'use strict';
+
+  const TYPES = ['giornale', 'libro', 'appunti', 'altro'];
+  const TYPE_LABEL = { giornale: 'Giornale', libro: 'Libro', appunti: 'Appunti', altro: 'Altro' };
+  const TYPE_SHAPE = { giornale: 'round-rectangle', libro: 'ellipse', appunti: 'diamond', altro: 'hexagon' };
+  const PER_PAGE = 20;
 
   // =========================================================================
   // STATE
   // =========================================================================
   const state = {
     documents: [],
-    allTags: [],
-    allSources: [],
+    byId: new Map(),
     fuse: null,
-    searchResults: [],
-    currentView: 'graph', // non usato direttamente, split-view sempre visibile
-    filters: {
-      type: '',
-      tags: [],
-      dateFrom: '',
-      dateTo: '',
-      source: ''
-    },
-    pagination: { page: 1, perPage: 12 },
-    graph: {
-      cy: null,
-      showLabels: true,
-      clusterByTopic: true,
-      layout: 'cose-bilkent',
-      compoundNodes: new Map() // topic -> parent node id
-    },
-    reader: {
-      currentDoc: null,
-      currentParaIndex: 0,
-      searchTerm: '',
-      matches: [], // array of {paraIndex, indices[]}
-      currentMatchIndex: -1
-    }
+    query: '',
+    results: [],          // [{ doc, paraIndex, score }]
+    page: 1,
+    filters: { type: '', tags: [], source: '', dateFrom: '', dateTo: '' },
+    graph: { cy: null, showLabels: true, cluster: true, layout: 'sphere', hover: false },
+    reader: { doc: null, query: '', paraIndex: 0, hits: [], hitIndex: -1 }
   };
 
-  // =========================================================================
-  // DOM CACHE
-  // =========================================================================
   const els = {};
   function cacheElements() {
-    // Header
-    els.themeToggle = $('#theme-toggle');
-    els.searchInput = $('#search-input');
-    els.searchSuggestions = $('#search-suggestions');
-    els.docCountTotal = $('#doc-count-total');
-    // Filters
-    els.filterPills = $$('.filter-pill');
-    els.filterTags = $('#filter-tags');
-    els.filterDateFrom = $('#filter-date-from');
-    els.filterDateTo = $('#filter-date-to');
-    els.filterSource = $('#filter-source');
-    els.clearFilters = $('#clear-filters');
-    // Graph
-    els.cy = $('#cy');
-    els.graphShowLabels = $('#graph-show-labels');
-    els.graphCluster = $('#graph-cluster');
-    els.graphLayout = $('#graph-layout');
-    els.graphFit = $('#graph-fit');
-    els.graphLegend = $('#graph-legend');
-    // Results
+    els.docCount     = $('#doc-count-total');
+    els.search       = $('#search-input');
+    els.suggestions  = $('#search-suggestions');
+    els.themeOpts    = $('.theme-opt');
+
+    els.typeTabs     = $('.type-tab');
+    els.tagsToggle   = $('#tags-toggle');
+    els.tagsPopover  = $('#tags-popover');
+    els.tagsSearch   = $('#tags-search');
+    els.tagsList     = $('#tags-list');
+    els.tagsBadge    = $('#tags-badge');
+    els.source       = $('#filter-source');
+    els.dateFrom     = $('#filter-date-from');
+    els.dateTo       = $('#filter-date-to');
+    els.clear        = $('#clear-filters');
+
+    els.cy           = $('#cy');
+    els.showLabels   = $('#graph-show-labels');
+    els.cluster      = $('#graph-cluster');
+    els.layout       = $('#graph-layout');
+    els.fit          = $('#graph-fit');
+    els.legend       = $('#graph-legend');
+
     els.resultsTitle = $('#results-title');
     els.resultsCount = $('#results-count');
-    els.resultsList = $('#results-list');
+    els.resultsList  = $('#results-list');
     els.resultsEmpty = $('#results-empty');
-    els.pagination = $('#pagination');
-    // Reader
-    els.readerModal = $('#reader-modal');
-    els.readerBackdrop = $('.reader-backdrop', els.readerModal);
-    els.readerMeta = $('#reader-meta');
-    els.readerTitle = $('#reader-title');
-    els.readerTags = $('#reader-tags');
-    els.readerContent = $('#reader-content');
-    els.readerNav = $('#reader-nav');
-    els.readerPrevMatch = $('#reader-prev-match');
-    els.readerNextMatch = $('#reader-next-match');
-    els.readerClose = $('#reader-close');
-    els.readerPrevPara = $('#reader-prev-para');
-    els.readerNextPara = $('#reader-next-para');
-    els.readerParaJump = $('#reader-para-jump');
+    els.pagination   = $('#pagination');
+
+    els.reader       = $('#reader-modal');
+    els.readerBack   = $('#reader-backdrop');
+    els.readerCrumb  = $('#reader-crumb');
+    els.readerHead   = $('#reader-head');
+    els.readerBody   = $('#reader-content');
+    els.readerScroll = $('#reader-scroll');
+    els.matchNav     = $('#match-nav');
     els.matchCounter = $('#match-counter');
-    // Templates
-    els.resultTemplate = $('#result-template')[0];
-    els.tagChipTemplate = $('#tag-chip-template')[0];
-    els.readerMetaTemplate = $('#reader-meta-template')[0];
+    els.prevMatch    = $('#reader-prev-match');
+    els.nextMatch    = $('#reader-next-match');
+    els.paraJump     = $('#reader-para-jump');
+    els.prevPara     = $('#reader-prev-para');
+    els.nextPara     = $('#reader-next-para');
+    els.readerPos    = $('#reader-pos');
+    els.readerClose  = $('#reader-close');
   }
 
   // =========================================================================
-  // UTILITIES
+  // UTILS
   // =========================================================================
-  const $ = (sel, ctx = document) => ctx.querySelector(sel);
-  const $$ = (sel, ctx = document) => [...ctx.querySelectorAll(sel)];
+  const escapeHtml = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const escapeRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+  const truncate = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
+  const cssVar = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const isTyping = e => /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName);
 
-  function escapeHtml(str) {
-    return String(str).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  // Data da mostrare: se il documento ha una data "parlante" (es. "Novembre 2026") usa quella
+  function docDate(doc) { return doc.dateLabel || formatDate(doc.date); }
+  function formatDate(d) {
+    if (!d) return '';
+    const dt = new Date(d + 'T00:00:00');
+    return isNaN(dt) ? d : dt.toLocaleDateString('it-IT', { day: '2-digit', month: 'short', year: 'numeric' });
   }
-
-  function formatDate(dateStr) {
-    if (!dateStr) return '';
-    const d = new Date(dateStr + 'T00:00:00');
-    return d.toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  function terms(q) { return (q || '').toLowerCase().split(/\s+/).filter(t => t.length > 1); }
+  function highlight(text, q) {
+    let html = escapeHtml(text);
+    const ts = terms(q).map(t => escapeRe(escapeHtml(t)));
+    if (!ts.length) return html;
+    return html.replace(new RegExp(`(${ts.join('|')})`, 'gi'), '<mark>$1</mark>');
   }
+  function plural(n, one, many) { return `${n.toLocaleString('it-IT')} ${n === 1 ? one : many}`; }
 
-  function debounce(fn, ms) { let t; return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); }; }
-
+  // =========================================================================
+  // THEME
+  // =========================================================================
   function getTheme() { return localStorage.getItem('emeroteca-theme') || 'mono'; }
   function setTheme(theme) {
     document.documentElement.dataset.theme = theme;
     localStorage.setItem('emeroteca-theme', theme);
-    els.themeToggle.attr('aria-pressed', theme === 'crimson');
-    updateGraphColors();
+    els.themeOpts.each(function () { $(this).attr('aria-pressed', String(this.dataset.themeSet === theme)); });
+    if (state.graph.cy) state.graph.cy.style(graphStyle()).update();
   }
 
-  function truncate(str, len) { return str.length > len ? str.slice(0, len - 1) + '…' : str; }
-
   // =========================================================================
-  // DATA LOADING
+  // DATA
   // =========================================================================
   async function loadDocuments() {
     try {
-      const resp = await fetch('data/documents.json');
+      const resp = await fetch('data/documents.json', { cache: 'no-cache' });
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       const data = await resp.json();
       state.documents = data.documents || data;
-      normalizeDocuments();
-      buildIndexes();
+      normalize();
       initFuse();
       populateFilters();
       renderGraph();
-      updateFooterStats();
-      console.log(`[Emeroteca] Caricati ${state.documents.length} documenti`);
+      refresh();
+      handleHash();
     } catch (err) {
       console.error('[Emeroteca] Errore caricamento:', err);
-      els.cy.innerHTML = `<div class="error" style="padding:2rem;text-align:center;color:var(--fg-muted)"><p>Impossibile caricare <code>data/documents.json</code></p><p style="font-size:.9rem;margin-top:.5rem">${err.message}</p></div>`;
+      els.cy.html(`<div class="load-error"><p>Impossibile caricare <code>data/documents.json</code></p><p>${escapeHtml(err.message)}</p></div>`);
     }
   }
 
-  function normalizeDocuments() {
+  function normalize() {
     state.documents.forEach((doc, i) => {
-      if (!doc.id) doc.id = `doc-${i}`;
-      if (!doc.content || !Array.isArray(doc.content)) doc.content = [];
-      doc.content.forEach((p, pi) => {
-        if (!p.id) p.id = `p-${pi}`;
-        if (typeof p.page === 'undefined') p.page = 1;
-        if (!p.text) p.text = '';
-      });
-      if (!doc.links) doc.links = [];
-      if (!doc.tags) doc.tags = [];
-      if (!doc.topics) doc.topics = [...doc.tags]; // default: topics = tags
-      if (doc.date && typeof doc.date === 'string') {
-        doc._dateObj = new Date(doc.date + 'T00:00:00');
-      }
+      doc.id = doc.id || `doc-${i}`;
+      doc.type = TYPES.includes(doc.type) ? doc.type : 'altro';
+      doc.content = Array.isArray(doc.content) ? doc.content : [];
+      doc.content.forEach((p, pi) => { p.id = p.id || `p-${pi + 1}`; p.page = p.page ?? 1; p.text = p.text || ''; });
+      doc.links = doc.links || [];
+      doc.tags = doc.tags || [];
+      doc.topics = doc.topics || [...doc.tags];
+      doc._date = doc.date ? new Date(doc.date + 'T00:00:00') : null;
+      state.byId.set(doc.id, doc);
     });
+    els.docCount.text(state.documents.length.toLocaleString('it-IT'));
   }
 
-  function buildIndexes() {
-    const tagSet = new Set(), sourceSet = new Set();
-    state.documents.forEach(doc => {
-      doc.tags.forEach(t => tagSet.add(t));
-      if (doc.source) sourceSet.add(doc.source);
-    });
-    state.allTags = [...tagSet].sort((a,b) => a.localeCompare(b, 'it'));
-    state.allSources = [...sourceSet].sort((a,b) => a.localeCompare(b, 'it'));
-  }
-
-  function populateFilters() {
-    // Tags
-    const tagsSel = els.filterTags[0];
-    tagsSel.innerHTML = '';
-    state.allTags.forEach(tag => {
-      const opt = document.createElement('option');
-      opt.value = tag; opt.textContent = tag;
-      tagsSel.appendChild(opt);
-    });
-    // Sources
-    const srcSel = els.filterSource[0];
-    state.allSources.forEach(src => {
-      const opt = document.createElement('option');
-      opt.value = src; opt.textContent = src;
-      srcSel.appendChild(opt);
-    });
-  }
-
-  // =========================================================================
-  // FUSE.JS SEARCH
-  // =========================================================================
   function initFuse() {
-    const docsForSearch = state.documents.map(doc => ({
-      ...doc,
-      searchText: [
-        doc.title,
-        doc.source || '',
-        doc.tags.join(' '),
-        doc.topics.join(' '),
-        doc.content.map(p => p.text).join(' ')
-      ].join(' ')
-    }));
-
-    state.fuse = new Fuse(docsForSearch, {
+    state.fuse = new Fuse(state.documents, {
       keys: [
         { name: 'title', weight: 3 },
-        { name: 'source', weight: 1 },
         { name: 'tags', weight: 2 },
         { name: 'topics', weight: 2 },
+        { name: 'kicker', weight: 1.5 },
+        { name: 'author', weight: 1 },
+        { name: 'source', weight: 1 },
         { name: 'content.text', weight: 1 }
       ],
-      threshold: 0.35,
-      distance: 100,
+      threshold: 0.32,
+      ignoreLocation: true,
       minMatchCharLength: 2,
       includeMatches: true,
-      includeScore: true,
-      ignoreLocation: true,
-      findAllMatches: true
+      includeScore: true
     });
   }
 
-  function performSearch(query) {
-    if (!query.trim()) return [];
-    const results = state.fuse.search(query);
-    return results.map(r => ({
-      ...r.item,
-      score: r.score,
-      matches: r.matches
-    })).filter(applyFilters);
+  // =========================================================================
+  // FILTRI
+  // =========================================================================
+  function populateFilters() {
+    // Conteggi per tipo
+    $('.type-tab .count').each(function () {
+      const t = this.dataset.count;
+      $(this).text(t ? state.documents.filter(d => d.type === t).length : state.documents.length);
+    });
+
+    // Tag + argomenti (deduplicati)
+    const all = new Set();
+    state.documents.forEach(d => { d.tags.forEach(t => all.add(t)); d.topics.forEach(t => all.add(t)); });
+    const sorted = [...all].sort((a, b) => a.localeCompare(b, 'it'));
+    els.tagsList.html(sorted.map(t =>
+      `<button type="button" class="tag" data-tag="${escapeHtml(t)}" aria-pressed="false">${escapeHtml(t)}</button>`).join(''));
+
+    // Fonti
+    const sources = [...new Set(state.documents.map(d => d.source).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'it'));
+    sources.forEach(s => els.source.append($('<option>').val(s).text(s)));
   }
 
-  function applyFilters(doc) {
-    if (state.filters.type && doc.type !== state.filters.type) return false;
-    if (state.filters.tags.length && !state.filters.tags.some(t => doc.tags.includes(t))) return false;
-    if (state.filters.source && doc.source !== state.filters.source) return false;
-    if (state.filters.dateFrom && doc._dateObj && doc._dateObj < new Date(state.filters.dateFrom)) return false;
-    if (state.filters.dateTo && doc._dateObj && doc._dateObj > new Date(state.filters.dateTo)) return false;
+  function passesFilters(doc) {
+    const f = state.filters;
+    if (f.type && doc.type !== f.type) return false;
+    if (f.tags.length && !f.tags.some(t => doc.tags.includes(t) || doc.topics.includes(t))) return false;
+    if (f.source && doc.source !== f.source) return false;
+    if (f.dateFrom && doc._date && doc._date < new Date(f.dateFrom + 'T00:00:00')) return false;
+    if (f.dateTo && doc._date && doc._date > new Date(f.dateTo + 'T00:00:00')) return false;
     return true;
   }
+  function hasFilters() {
+    const f = state.filters;
+    return !!(f.type || f.tags.length || f.source || f.dateFrom || f.dateTo);
+  }
 
-  function buildSnippet(doc, query) {
-    let bestPara = null, bestMatch = null;
-    if (doc.matches) {
-      for (const match of doc.matches) {
-        if (match.key === 'content.text' && match.indices) {
-          for (const [start, end] of match.indices) {
-            let charPos = 0;
-            for (const para of doc.content) {
-              if (charPos + para.text.length >= start) {
-                bestPara = para; bestMatch = { start: start - charPos, end: end - charPos }; break;
-              }
-              charPos += para.text.length + 1;
-            }
-            if (bestPara) break;
-          }
-        }
-        if (bestPara) break;
-      }
-    }
-    if (!bestPara && doc.content.length) bestPara = doc.content[0];
-    if (!bestPara) return '';
-
-    const text = bestPara.text;
-    const terms = query.toLowerCase().split(/\s+/).filter(t => t.length > 1);
-    let snippet = escapeHtml(text.substring(0, 280));
-    terms.forEach(term => {
-      const regex = new RegExp(`(${escapeHtml(term)})`, 'gi');
-      snippet = snippet.replace(regex, '<mark>$1</mark>');
+  function syncFilterUI() {
+    const f = state.filters;
+    els.typeTabs.each(function () {
+      const on = this.dataset.type === f.type;
+      $(this).toggleClass('is-active', on).attr('aria-pressed', String(on));
     });
-    return snippet + (text.length > 280 ? '…' : '');
+    els.tagsList.find('.tag').each(function () {
+      $(this).attr('aria-pressed', String(f.tags.includes(this.dataset.tag)));
+    });
+    els.tagsBadge.text(f.tags.length).prop('hidden', !f.tags.length);
+    els.source.val(f.source);
+    els.dateFrom.val(f.dateFrom);
+    els.dateTo.val(f.dateTo);
+    els.clear.prop('hidden', !hasFilters());
   }
 
   // =========================================================================
-  // SEARCH UI
+  // RICERCA
   // =========================================================================
-  let searchDebounced = debounce(() => {
-    const query = els.searchInput.val().trim();
-    doSearch(query);
-  }, 120);
-
-  let suggestionDebounced = debounce(() => {
-    renderSuggestions(els.searchInput.val().trim());
-  }, 80);
-
-  function doSearch(query) {
-    state.searchResults = query ? performSearch(query) : [];
-    state.pagination.page = 1;
-    renderResults();
-    // Aggiorna grafo: evidenzia nodi risultati
-    highlightGraphResults();
-  }
-
-  function renderSuggestions(query) {
-    if (!query || query.length < 2) { els.searchSuggestions.hide(); return; }
-    const results = performSearch(query).slice(0, 6);
-    if (!results.length) { els.searchSuggestions.hide(); return; }
-    const html = results.map(r => `
-      <div class="search-suggestion-item" data-doc-id="${r.id}" role="option">
-        <span class="result-type-badge ${r.type}" style="font-size:.6rem;padding:2px 6px;">${r.type}</span>
-        <span class="suggestion-title" style="flex:1;min-width:0;">${escapeHtml(r.title)}</span>
-        <span class="suggestion-meta">${formatDate(r.date)}</span>
-      </div>
-    `).join('');
-    els.searchSuggestions.html(html).show();
-  }
-
-  function renderResults() {
-    const { page, perPage } = state.pagination;
-    const start = (page - 1) * perPage;
-    const end = start + perPage;
-    const pageResults = state.searchResults.slice(start, end);
-
-    els.resultsCount.textContent = `${state.searchResults.length} risultato${state.searchResults.length !== 1 ? 'i' : ''}`;
-    els.resultsTitle.textContent = state.lastQuery ? `Risultati per "${state.lastQuery}"` : 'Risultati';
-
-    const list = els.resultsList[0];
-    list.innerHTML = '';
-
-    if (pageResults.length === 0) {
-      els.resultsEmpty.style.display = 'flex';
-    } else {
-      els.resultsEmpty.style.display = 'none';
-      pageResults.forEach((doc, idx) => {
-        const clone = els.resultTemplate.content.cloneNode(true);
-        const card = clone.querySelector('.result-card');
-        card.dataset.docId = doc.id;
-        card.dataset.resultIndex = start + idx;
-        card.tabIndex = 0;
-
-        clone.querySelector('.result-type-badge').textContent = doc.type;
-        clone.querySelector('.result-type-badge').classList.add(doc.type);
-        clone.querySelector('.result-card-title').textContent = doc.title;
-        clone.querySelector('.result-card-date').textContent = formatDate(doc.date);
-        clone.querySelector('.result-card-date').dateTime = doc.date || '';
-        clone.querySelector('.result-card-source').textContent = doc.source || '—';
-        clone.querySelector('.result-card-snippet').innerHTML = buildSnippet(doc, state.lastQuery);
-
-        const tagsEl = clone.querySelector('.result-card-tags');
-        doc.tags.forEach(tag => {
-          const tc = els.tagChipTemplate.content.cloneNode(true);
-          tc.querySelector('.tag-chip').textContent = tag;
-          tagsEl.appendChild(tc);
-        });
-        list.appendChild(clone);
-      });
+  // Trova il paragrafo migliore per il documento: prima match esatto dei termini,
+  // poi il paragrafo indicato da Fuse.
+  function bestParagraph(doc, q, fuseMatches) {
+    const ts = terms(q);
+    if (ts.length) {
+      const i = doc.content.findIndex(p => { const low = p.text.toLowerCase(); return ts.some(t => low.includes(t)); });
+      if (i >= 0) return i;
     }
+    const m = (fuseMatches || []).find(m => m.key === 'content.text');
+    return m && typeof m.refIndex === 'number' ? m.refIndex : -1;
+  }
+
+  function computeResults() {
+    const q = state.query;
+    if (q) {
+      state.results = state.fuse.search(q)
+        .filter(r => passesFilters(r.item))
+        .map(r => ({ doc: r.item, score: r.score, paraIndex: bestParagraph(r.item, q, r.matches) }));
+    } else {
+      state.results = state.documents.filter(passesFilters)
+        .sort((a, b) => (b._date || 0) - (a._date || 0))
+        .map(doc => ({ doc, paraIndex: -1 }));
+    }
+  }
+
+  function refresh() {
+    computeResults();
+    state.page = 1;
+    syncFilterUI();
+    renderResults();
+    highlightGraph();
+  }
+
+  function snippet(doc, paraIndex, q) {
+    const para = doc.content[paraIndex >= 0 ? paraIndex : 0];
+    if (!para) return '';
+    const text = para.text;
+    const ts = terms(q);
+    let start = 0;
+    if (ts.length) {
+      const low = text.toLowerCase();
+      const pos = Math.min(...ts.map(t => low.indexOf(t)).filter(i => i >= 0));
+      if (isFinite(pos)) start = Math.max(0, pos - 70);
+    }
+    if (start > 0) { const sp = text.indexOf(' ', start); start = sp > 0 && sp - start < 20 ? sp + 1 : start; }
+    const piece = text.slice(start, start + 240);
+    return (start > 0 ? '… ' : '') + highlight(piece, q) + (start + 240 < text.length ? ' …' : '');
+  }
+
+  // =========================================================================
+  // RISULTATI
+  // =========================================================================
+  function renderResults() {
+    const total = state.results.length;
+    const q = state.query;
+
+    els.resultsTitle.html(q ? `«<em>${escapeHtml(q)}</em>»` : (hasFilters() ? 'Selezione' : 'Archivio'));
+    els.resultsCount.text(plural(total, 'documento', 'documenti'));
+
+    const slice = state.results.slice((state.page - 1) * PER_PAGE, state.page * PER_PAGE);
+    els.resultsEmpty.prop('hidden', total > 0);
+    els.resultsList.prop('hidden', total === 0);
+
+    els.resultsList.html(slice.map((r, i) => {
+      const d = r.doc;
+      const para = d.content[r.paraIndex];
+      const where = q && para ? `<div class="result-where">p. ${escapeHtml(para.page)} · § ${r.paraIndex + 1}</div>` : '';
+      const tags = d.tags.slice(0, 4).map(t => `<span class="tag">${escapeHtml(t)}</span>`).join('');
+      return `
+        <button type="button" class="result" role="listitem" data-doc-id="${escapeHtml(d.id)}" data-para="${r.paraIndex}" style="animation-delay:${Math.min(i, 10) * 18}ms">
+          <div class="result-meta">
+            <i class="glyph ${d.type}" aria-hidden="true"></i>${TYPE_LABEL[d.type]}
+            <span class="sep">·</span>${escapeHtml(docDate(d))}
+            ${d.source ? `<span class="sep">·</span><span class="src">${escapeHtml(d.source)}</span>` : ''}
+          </div>
+          ${d.kicker ? `<div class="result-kicker">${escapeHtml(d.kicker)}</div>` : ''}
+          <div class="result-title">${highlight(d.title, q)}</div>
+          <div class="result-snippet">${snippet(d, r.paraIndex, q)}</div>
+          ${where}
+          ${tags ? `<div class="result-tags">${tags}</div>` : ''}
+        </button>`;
+    }).join(''));
+    els.resultsList.scrollTop(0);
     renderPagination();
   }
 
   function renderPagination() {
-    const { page, perPage } = state.pagination;
-    const totalPages = Math.ceil(state.searchResults.length / perPage);
-    const pag = els.pagination[0];
-    pag.innerHTML = '';
-    if (totalPages <= 1) return;
-
-    const maxVisible = 5;
-    let start = Math.max(1, page - Math.floor(maxVisible / 2));
-    let end = Math.min(totalPages, start + maxVisible - 1);
-    if (end - start + 1 < maxVisible) start = Math.max(1, end - maxVisible + 1);
-
-    const addBtn = (p, label, disabled = false, active = false) => {
-      const btn = document.createElement('button');
-      btn.className = 'page-btn' + (active ? ' active' : '') + (disabled ? ' disabled' : '');
-      btn.textContent = label; btn.disabled = disabled;
-      if (!disabled) btn.onclick = () => { state.pagination.page = p; renderResults(); };
-      pag.appendChild(btn);
-    };
-
-    addBtn(1, '«', page === 1);
-    if (start > 1) addBtn(start - 1, '…', true);
-    for (let p = start; p <= end; p++) addBtn(p, p, false, p === page);
-    if (end < totalPages) addBtn(end + 1, '…', true);
-    addBtn(totalPages, '»', page === totalPages);
+    const pages = Math.ceil(state.results.length / PER_PAGE);
+    els.pagination.empty();
+    if (pages <= 1) return;
+    const add = (p, label, disabled, active) => $('<button type="button" class="page-btn">')
+      .text(label).prop('disabled', disabled).toggleClass('is-active', !!active)
+      .on('click', () => { state.page = p; renderResults(); })
+      .appendTo(els.pagination);
+    add(state.page - 1, '‹', state.page === 1);
+    for (let p = 1; p <= pages; p++) {
+      if (p === 1 || p === pages || Math.abs(p - state.page) <= 1) add(p, p, false, p === state.page);
+      else if (Math.abs(p - state.page) === 2) add(p, '…', true);
+    }
+    add(state.page + 1, '›', state.page === pages);
   }
 
   // =========================================================================
-  // GRAPH (CYTOSCAPE) — con Compound Nodes per topic
+  // SUGGERIMENTI
   // =========================================================================
-  function renderGraph() {
-    const container = els.cy[0];
-    container.innerHTML = '';
-    const cy = (state.graph.cy = cytoscape({
-      container,
-      elements: buildGraphElements(),
-      style: graphStylesheet(),
-      layout: { name: state.graph.layout, animate: true, fit: true, padding: 30 },
-      boxSelectionEnabled: false,
-      autounselectify: true,
-      minZoom: 0.08, maxZoom: 3,
-      wheelSensitivity: 0.15
-    }));
-
-    // Events
-    cy.on('tap', 'node', e => {
-      const node = e.target;
-      if (node.data().isDoc) {
-        openReader(node.id(), state.lastQuery);
-      } else if (node.data().isTopic) {
-        filterByTopic(node.data().topic);
-      }
-    });
-    cy.on('tap', e => { if (e.target === cy) { cy.elements().unselect(); clearResultsHighlight(); } });
-    cy.on('cxttap', 'node', e => { e.target.select(); }); // right-click per selezionare compound
-
-    // Keyboard
-    cy.on('keydown', e => {
-      if (e.key === 'f') { els.graphFit.click(); }
-      if (e.key === 'Escape') { cy.elements().unselect(); closeReader(); }
-    });
-
-    updateGraphOptions();
-    renderLegend();
+  let suggestionIndex = -1;
+  function renderSuggestions() {
+    const q = els.search.val().trim();
+    suggestionIndex = -1;
+    if (q.length < 2) { els.suggestions.hide(); return; }
+    const res = state.fuse.search(q).filter(r => passesFilters(r.item)).slice(0, 6);
+    if (!res.length) { els.suggestions.hide(); return; }
+    els.suggestions.html(res.map(r => `
+      <div class="suggestion" role="option" data-doc-id="${escapeHtml(r.item.id)}" data-para="${bestParagraph(r.item, q, r.matches)}">
+        <i class="glyph ${r.item.type}" aria-hidden="true"></i>
+        <span class="suggestion-title">${highlight(r.item.title, q)}</span>
+        <span class="suggestion-meta">${escapeHtml(docDate(r.item))}</span>
+      </div>`).join('')).show();
+  }
+  function moveSuggestion(dir) {
+    const items = els.suggestions.find('.suggestion');
+    if (!items.length || !els.suggestions.is(':visible')) return false;
+    suggestionIndex = (suggestionIndex + dir + items.length) % items.length;
+    items.removeClass('is-hl').eq(suggestionIndex).addClass('is-hl')[0].scrollIntoView({ block: 'nearest' });
+    return true;
   }
 
-  function buildGraphElements() {
-    const elements = [];
-    const topicCounts = {};
-    state.documents.forEach(doc => {
-      doc.topics.forEach(t => topicCounts[t] = (topicCounts[t] || 0) + 1);
-    });
+  // =========================================================================
+  // GRAFO
+  // =========================================================================
+  // Grafo stile "vault": articoli (punti pieni), argomenti (anelli), tag (puntini).
+  // I tag sono nodi veri, così il centro del grafo si riempie dei legami tra documenti.
+  const keyOf = s => 'k-' + s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-');
 
-    // 1. Compound nodes (parent) per topic con ≥2 documenti
-    const validTopics = Object.entries(topicCounts).filter(([,c]) => c >= 2).map(([t]) => t);
-    validTopics.forEach(topic => {
-      const parentId = `topic-${topic.replace(/[^a-z0-9]/gi, '-')}`;
-      state.graph.compoundNodes.set(topic, parentId);
-      elements.push({
-        data: { id: parentId, label: topic, topic, count: topicCounts[topic], isCompound: true },
-        classes: 'topic-compound'
-      });
-    });
+  function buildElements() {
+    const out = [];
+    const nodes = new Map();      // id -> data
+    const addNode = (id, data, cls) => { if (!nodes.has(id)) { nodes.set(id, { data: { id, deg: 0, ...data }, classes: cls }); } return nodes.get(id); };
+    const edges = [];
+    const addEdge = (s, t, cls, extra = {}) => { edges.push({ data: { id: `e${edges.length}`, source: s, target: t, ...extra }, classes: cls }); };
 
-    // 2. Type nodes (4 fissi)
-    const typeNodes = ['giornale', 'libro', 'appunti', 'altro'];
-    typeNodes.forEach(type => {
-      const count = state.documents.filter(d => d.type === type).length;
-      if (count === 0) return;
-      elements.push({
-        data: { id: `type-${type}`, label: type.charAt(0).toUpperCase() + type.slice(1), type, count, isType: true },
-        classes: `type-node type-${type}`
-      });
-    });
+    state.documents.forEach(d => addNode(d.id, { label: truncate(d.title, 34), type: d.type, isDoc: true }, `doc t-${d.type}`));
 
-    // 3. Document nodes
-    state.documents.forEach(doc => {
-      const classes = `doc-node type-${doc.type} shape-${getShapeForType(doc.type)}`;
-      elements.push({
-        data: {
-          id: doc.id,
-          label: truncate(doc.title, 28),
-          fullTitle: doc.title,
-          type: doc.type,
-          date: doc.date,
-          source: doc.source,
-          tags: doc.tags,
-          topics: doc.topics,
-          isDoc: true
-        },
-        classes,
-        // parent: topic compound se cluster attivo e topic valido
-        // (assegnato dopo se cluster attivo)
-      });
-    });
-
-    // 4. Edges: doc -> type
-    state.documents.forEach(doc => {
-      elements.push({ data: { source: doc.id, target: `type-${doc.type}`, type: 'type' }, classes: 'edge-type' });
-    });
-
-    // 5. Edges: doc -> topic (compound parent)
-    if (state.graph.clusterByTopic) {
-      state.documents.forEach(doc => {
-        doc.topics.forEach(topic => {
-          const parentId = state.graph.compoundNodes.get(topic);
-          if (parentId) {
-            // Il nodo doc sarà child del compound via 'parent' in data
-            // Cytoscape gestisce compound via data.parent
-            // Lo impostiamo dopo aver creato tutti i nodi
-          }
+    if (state.graph.cluster) {
+      const topics = new Set(state.documents.flatMap(d => d.topics.map(t => t.toLowerCase())));
+      state.documents.forEach(d => {
+        d.topics.forEach(t => { addNode(keyOf(t), { label: t, term: t, isTopic: true }, 'topic'); addEdge(d.id, keyOf(t), 'e-topic'); });
+        d.tags.filter(t => !topics.has(t.toLowerCase())).forEach(t => {
+          addNode(keyOf(t), { label: t, term: t, isTag: true }, 'tag'); addEdge(d.id, keyOf(t), 'e-tag');
         });
       });
-    }
-
-    // 6. Manual links
-    state.documents.forEach(doc => {
-      (doc.links || []).forEach(link => {
-        if (state.documents.some(d => d.id === link.target)) {
-          elements.push({
-            data: { source: doc.id, target: link.target, type: 'link', linkType: link.type || 'relazione' },
-            classes: `edge-link edge-${link.type || 'relazione'}`
-          });
-        }
-      });
-    });
-
-    // 7. Auto-similarity (Jaccard ≥ 0.3)
-    for (let i = 0; i < state.documents.length; i++) {
-      for (let j = i + 1; j < state.documents.length; j++) {
-        const a = state.documents[i], b = state.documents[j];
-        const tagsA = new Set(a.tags), tagsB = new Set(b.tags);
-        const inter = [...tagsA].filter(t => tagsB.has(t)).length;
-        const union = new Set([...tagsA, ...tagsB]).size;
-        const jaccard = union > 0 ? inter / union : 0;
-        if (jaccard >= 0.3) {
-          elements.push({
-            data: { source: a.id, target: b.id, type: 'similarity', weight: jaccard },
-            classes: 'edge-similarity'
-          });
+    } else {
+      // Senza tag: similarità automatica tra documenti (Jaccard sui tag ≥ 0.3)
+      const docs = state.documents;
+      for (let i = 0; i < docs.length; i++) {
+        const A = new Set(docs[i].tags);
+        for (let j = i + 1; j < docs.length; j++) {
+          const B = docs[j].tags, inter = B.filter(t => A.has(t)).length, union = new Set([...A, ...B]).size;
+          const w = union ? inter / union : 0;
+          if (w >= 0.3) addEdge(docs[i].id, docs[j].id, 'e-sim', { weight: w });
         }
       }
     }
 
-    // Imposta parent per compound nodes (dopo aver creato tutti i nodi)
-    if (state.graph.clusterByTopic) {
-      elements.forEach(el => {
-        if (el.data && el.data.isDoc) {
-          const doc = state.documents.find(d => d.id === el.data.id);
-          if (doc) {
-            for (const topic of doc.topics) {
-              const parentId = state.graph.compoundNodes.get(topic);
-              if (parentId) { el.data.parent = parentId; break; } // primo topic valido
-            }
-          }
-        }
+    state.documents.forEach(d => d.links.forEach(l => {
+      if (!state.byId.has(l.target)) return;
+      const kind = ['riferimento', 'argomento', 'relazione'].includes(l.type) ? l.type : 'relazione';
+      addEdge(d.id, l.target, `e-link e-${kind}`);
+    }));
+
+    edges.forEach(e => { nodes.get(e.data.source).data.deg++; nodes.get(e.data.target).data.deg++; });
+    return [...nodes.values(), ...edges];
+  }
+
+  // =========================================================================
+  // SFERA 3D — layout a forze in tre dimensioni, proiettato in prospettiva.
+  // I nodi restano nodi Cytoscape (hover, click, ricerca funzionano uguale):
+  // a ogni fotogramma cambiano solo posizione, dimensione e profondità.
+  // =========================================================================
+  const sphere = { pts: new Map(), R: 200, ax: -0.38, ay: 0, raf: 0, last: 0, drag: null, dirty: true };
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function layout3d(cy) {
+    const nodes = cy.nodes().toArray();
+    const N = nodes.length;
+    const idx = new Map(nodes.map((n, i) => [n.id(), i]));
+    const P = nodes.map(() => {
+      // punto casuale in una sfera
+      const u = Math.random() * 2 - 1, t = Math.random() * Math.PI * 2, r = 100 * Math.cbrt(Math.random());
+      const s = Math.sqrt(1 - u * u);
+      return [r * s * Math.cos(t), r * s * Math.sin(t), r * u];
+    });
+    const E = cy.edges().map(e => [idx.get(e.source().id()), idx.get(e.target().id())]);
+    const F = P.map(() => [0, 0, 0]);
+    const ITER = 320;
+    for (let it = 0; it < ITER; it++) {
+      const temp = 6 * (1 - it / ITER) + 0.3;
+      F.forEach(f => { f[0] = f[1] = f[2] = 0; });
+      for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++) {
+        const dx = P[i][0] - P[j][0], dy = P[i][1] - P[j][1], dz = P[i][2] - P[j][2];
+        const d2 = Math.max(dx * dx + dy * dy + dz * dz, 4);
+        const f = 2600 / d2 / Math.sqrt(d2);
+        F[i][0] += dx * f; F[i][1] += dy * f; F[i][2] += dz * f;
+        F[j][0] -= dx * f; F[j][1] -= dy * f; F[j][2] -= dz * f;
+      }
+      E.forEach(([a, b]) => {
+        const dx = P[b][0] - P[a][0], dy = P[b][1] - P[a][1], dz = P[b][2] - P[a][2];
+        const d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1, f = (d - 45) * 0.04 / d;
+        F[a][0] += dx * f; F[a][1] += dy * f; F[a][2] += dz * f;
+        F[b][0] -= dx * f; F[b][1] -= dy * f; F[b][2] -= dz * f;
       });
+      for (let i = 0; i < N; i++) {
+        const f = F[i];
+        f[0] -= P[i][0] * 0.012; f[1] -= P[i][1] * 0.012; f[2] -= P[i][2] * 0.012;
+        const m = Math.hypot(f[0], f[1], f[2]) || 1, k = Math.min(m, temp) / m;
+        P[i][0] += f[0] * k; P[i][1] += f[1] * k; P[i][2] += f[2] * k;
+      }
     }
-
-    return elements;
+    // Centra e riempi una palla in modo uniforme: ognuno conserva direzione e ordine di distanza
+    const c = [0, 1, 2].map(k => P.reduce((s, p) => s + p[k], 0) / N);
+    const order = P.map((p, i) => ({ i, d: Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]) })).sort((a, b) => a.d - b.d);
+    sphere.R = 40 * Math.cbrt(N);
+    sphere.pts.clear();
+    order.forEach((o, rank) => {
+      const p = P[o.i], r = sphere.R * Math.cbrt((rank + 0.5) / N), d = o.d || 1;
+      sphere.pts.set(nodes[o.i].id(), [(p[0] - c[0]) / d * r, (p[1] - c[1]) / d * r, (p[2] - c[2]) / d * r]);
+    });
+    sphere.dirty = true;
   }
 
-  function getShapeForType(type) {
-    switch (type) {
-      case 'giornale': return 'square';
-      case 'libro': return 'ellipse'; // circle-like
-      case 'appunti': return 'diamond';
-      default: return 'hexagon';
+  function projectSphere() {
+    const cy = state.graph.cy; if (!cy) return;
+    const { R } = sphere, f = 2.8 * R;
+    const ca = Math.cos(sphere.ay), sa = Math.sin(sphere.ay), cb = Math.cos(sphere.ax), sb = Math.sin(sphere.ax);
+    cy.batch(() => {
+      cy.nodes().forEach(n => {
+        const p = sphere.pts.get(n.id()); if (!p) return;
+        const x1 = p[0] * ca - p[2] * sa, z1 = p[0] * sa + p[2] * ca;
+        const y2 = p[1] * cb - z1 * sb, z2 = p[1] * sb + z1 * cb;
+        const s = f / (f - z2);
+        n.position({ x: x1 * s, y: y2 * s });
+        n.data({ s, depth: Math.max(0, Math.min(1, (z2 + R) / (2 * R))) });
+      });
+      cy.edges().forEach(e => e.data('depth', (e.source().data('depth') + e.target().data('depth')) / 2));
+    });
+    sphere.dirty = false;
+  }
+
+  function fitSphere(animate) {
+    const cy = state.graph.cy; if (!cy) return;
+    const w = els.cy.width(), h = els.cy.height();
+    const viewport = { zoom: Math.min(w, h) / (2 * sphere.R * 1.12), pan: { x: w / 2, y: h / 2 } };
+    if (animate) cy.animate(viewport, { duration: 300 }); else cy.viewport(viewport);
+  }
+
+  function sphereLoop(t) {
+    sphere.raf = requestAnimationFrame(sphereLoop);
+    const dt = sphere.last ? Math.min(t - sphere.last, 50) : 16;
+    sphere.last = t;
+    const idle = !reduceMotion && !sphere.drag && !state.graph.hover && !state.reader.doc && !document.hidden;
+    if (idle) { sphere.ay += dt * 0.00011; sphere.dirty = true; }       // un giro ogni ~57 s
+    if (sphere.dirty) projectSphere();
+  }
+
+  function startSphere(cy) {
+    stopSphere();
+    cy.userPanningEnabled(false);
+    cy.autoungrabify(true);
+    layout3d(cy);
+    projectSphere();
+    fitSphere(false);
+    sphere.raf = requestAnimationFrame(sphereLoop);
+  }
+
+  function stopSphere() {
+    if (sphere.raf) cancelAnimationFrame(sphere.raf);
+    sphere.raf = 0; sphere.last = 0;
+    const cy = state.graph.cy;
+    if (cy) {
+      cy.userPanningEnabled(true);
+      cy.autoungrabify(false);
+      cy.batch(() => { cy.nodes().data({ s: 1, depth: 1 }); cy.edges().data('depth', 1); });
     }
   }
 
-  function graphStylesheet() {
-    const shapes = {
-      square: 'rectangle',
-      ellipse: 'ellipse',
-      diamond: 'diamond',
-      hexagon: 'hexagon'
+  function graphStyle() {
+    const c = {
+      bg: cssVar('--bg'), text: cssVar('--text'), accent: cssVar('--accent'),
+      edge: cssVar('--g-edge'), link: cssVar('--g-edge-link'),
+      doc: cssVar('--g-doc'), topic: cssVar('--g-topic'), tag: cssVar('--g-tag')
     };
-
-    const baseNode = {
-      'label': 'data(label)',
-      'text-valign': 'center', 'text-halign': 'center',
-      'font-size': '10px', 'font-family': 'Inter',
-      'color': 'var(--fg-primary)',
-      'text-outline-width': 2, 'text-outline-color': 'var(--bg-deep)',
-      'background-color': 'var(--bg-elevated)',
-      'border-width': 1.5, 'border-color': 'var(--border)',
-      'width': 'label', 'height': 'label', 'padding': '8px 12px',
-      'shape': 'round-rectangle', 'overlay-padding': 6, 'z-index': 10
-    };
+    const label = state.graph.showLabels ? 'data(label)' : '';
+    // dimensione per grado; in sfera moltiplicata per la prospettiva (s) — davanti più grande
+    const size = (base, k) => ele => (base + k * Math.sqrt(ele.data('deg') || 0)) * (ele.data('s') || 1);
+    const depth = ele => { const d = ele.data('depth'); return d === undefined ? 1 : d; };
+    const front = (min, max) => ele => { const d = depth(ele); return d < min ? 0 : max * Math.min(1, (d - min) / 0.25); };
 
     return [
-      // Base node
-      { selector: 'node', style: baseNode },
-      { selector: 'node:selected', style: { 'border-width': 3, 'border-color': 'var(--accent)', 'z-index': 100 }},
-      { selector: 'node:parent', style: { 'background-color': 'var(--compound-bg)', 'border-color': 'var(--compound-border)', 'border-width': 1.5, 'border-style': 'dashed', 'shape': 'round-rectangle', 'padding': '20px', 'font-weight': 600, 'font-size': '11px', 'text-opacity': 0.9 }},
-      { selector: 'node:parent:selected', style: { 'border-style': 'solid', 'border-width': 2.5, 'border-color': 'var(--accent)' }},
+      { selector: 'node', style: {
+        'shape': 'ellipse', 'label': label, 'font-family': 'Geist, system-ui, sans-serif', 'color': c.text,
+        'text-valign': 'bottom', 'text-halign': 'center', 'text-margin-y': 4,
+        'text-wrap': 'ellipsis', 'text-max-width': 140, 'min-zoomed-font-size': 7,
+        'text-outline-color': c.bg, 'text-outline-width': 2, 'text-outline-opacity': 0.9,
+        'border-width': 0, 'overlay-opacity': 0,
+        'opacity': ele => 0.18 + 0.82 * depth(ele), 'z-index': ele => Math.round(depth(ele) * 100)
+      }},
+      { selector: 'node.doc', style: { 'width': size(7, 2.4), 'height': size(7, 2.4), 'background-color': c.doc, 'font-size': 10, 'text-opacity': front(0.42, 0.85) }},
+      { selector: 'node.topic', style: {
+        'width': size(5, 1.8), 'height': size(5, 1.8), 'background-color': c.bg, 'border-width': 1.5, 'border-color': c.topic,
+        'font-family': 'Geist Mono, ui-monospace, monospace', 'font-size': 8.5, 'text-opacity': front(0.55, 0.6) }},
+      { selector: 'node.tag', style: { 'width': size(3, 1.2), 'height': size(3, 1.2), 'background-color': c.tag, 'font-size': 6, 'text-opacity': front(0.72, 0.45) }},
 
-      // Type nodes
-      { selector: '.type-node', style: { 'font-weight': 700, 'font-size': '12px', 'background-color': 'var(--bg-base)', 'border-width': 2, 'padding': '10px 16px' }},
-      { selector: '.type-giornale', style: { 'border-color': 'var(--type-giornale-bg)', 'background-color': 'var(--type-giornale-bg)', 'color': 'var(--type-giornale-fg)' }},
-      { selector: '.type-libro', style: { 'border-color': 'var(--type-libro-bg)', 'background-color': 'var(--type-libro-bg)', 'color': 'var(--type-libro-fg)' }},
-      { selector: '.type-appunti', style: { 'border-color': 'var(--type-appunti-bg)', 'background-color': 'var(--type-appunti-bg)', 'color': 'var(--type-appunti-fg)' }},
-      { selector: '.type-altro', style: { 'border-color': 'var(--type-altro-bg)', 'background-color': 'var(--type-altro-bg)', 'color': 'var(--type-altro-fg)' }},
+      { selector: 'edge', style: { 'curve-style': 'straight', 'width': 0.8, 'line-color': c.edge, 'opacity': ele => 0.08 + 0.7 * depth(ele), 'overlay-opacity': 0 }},
+      { selector: 'edge.e-tag', style: { 'opacity': ele => 0.05 + 0.45 * depth(ele) }},
+      { selector: 'edge.e-sim', style: { 'line-style': 'dashed', 'line-dash-pattern': [4, 4], 'width': 'mapData(weight, 0.3, 1, 0.6, 1.6)', 'line-color': c.text, 'opacity': 'mapData(weight, 0.3, 1, 0.12, 0.35)' }},
+      { selector: 'edge.e-link', style: { 'curve-style': 'bezier', 'width': 1.3, 'line-color': c.link, 'target-arrow-color': c.link, 'arrow-scale': 0.6, 'opacity': ele => 0.15 + 0.7 * depth(ele) }},
+      { selector: 'edge.e-riferimento', style: { 'target-arrow-shape': 'triangle' }},
+      { selector: 'edge.e-argomento', style: { 'target-arrow-shape': 'chevron' }},
+      { selector: 'edge.e-relazione', style: { 'target-arrow-shape': 'circle' }},
 
-      // Topic compound
-      { selector: '.topic-compound', style: { 'background-color': 'var(--compound-bg)', 'border-color': 'var(--compound-border)', 'border-width': 1.5, 'border-style': 'dashed', 'shape': 'round-rectangle', 'padding': '20px', 'font-weight': 600, 'font-size': '11px', 'text-opacity': 0.9 }},
+      // Ricerca: i risultati restano, il resto si spegne
+      { selector: '.faded', style: { 'opacity': 0.12 }},
+      { selector: 'node.hit', style: { 'border-width': 2, 'border-color': c.accent, 'text-opacity': 1 }},
 
-      // Doc nodes - forme diverse per mono, colori per crimson
-      { selector: '.doc-node', style: { 'font-size': '9px', 'width': 140, 'height': 36, 'padding': '6px 10px', 'shape': 'round-rectangle' }},
-      { selector: '.doc-node.shape-square', style: { 'shape': 'rectangle', 'border-radius': '2px' }},
-      { selector: '.doc-node.shape-ellipse', style: { 'shape': 'ellipse' }},
-      { selector: '.doc-node.shape-diamond', style: { 'shape': 'diamond' }},
-      { selector: '.doc-node.shape-hexagon', style: { 'shape': 'hexagon' }},
-      // Colori per tipo (soprascrivono forma in crimson)
-      { selector: '.doc-node.type-giornale', style: { 'background-color': 'var(--type-giornale-bg)', 'border-color': 'var(--type-giornale-bg)', 'color': 'var(--type-giornale-fg)', 'border-width': 2 }},
-      { selector: '.doc-node.type-libro', style: { 'background-color': 'var(--type-libro-bg)', 'border-color': 'var(--type-libro-bg)', 'color': 'var(--type-libro-fg)', 'border-width': 2 }},
-      { selector: '.doc-node.type-appunti', style: { 'background-color': 'var(--type-appunti-bg)', 'border-color': 'var(--type-appunti-bg)', 'color': 'var(--type-appunti-fg)', 'border-width': 2 }},
-      { selector: '.doc-node.type-altro', style: { 'background-color': 'var(--type-altro-bg)', 'border-color': 'var(--type-altro-bg)', 'color': 'var(--type-altro-fg)', 'border-width': 2 }},
-
-      // Edges
-      { selector: 'edge', style: { 'width': 1, 'line-color': 'var(--border)', 'opacity': 0.5, 'curve-style': 'bezier', 'z-index': 1, 'target-arrow-shape': 'none' }},
-      { selector: '.edge-type', style: { 'width': 1, 'line-color': 'var(--fg-subtle)', 'opacity': 0.3, 'line-style': 'dotted' }},
-      { selector: '.edge-link', style: { 'width': 2, 'opacity': 0.9, 'target-arrow-shape': 'triangle', 'target-arrow-fill': 'filled' }},
-      { selector: '.edge-riferimento', style: { 'line-color': 'var(--link-riferimento)', 'target-arrow-color': 'var(--link-riferimento)' }},
-      { selector: '.edge-argomento', style: { 'line-color': 'var(--link-argomento)', 'target-arrow-color': 'var(--link-argomento)', 'target-arrow-shape': 'vee' }},
-      { selector: '.edge-relazione', style: { 'line-color': 'var(--link-relazione)', 'target-arrow-color': 'var(--link-relazione)', 'target-arrow-shape': 'circle' }},
-      { selector: '.edge-similarity', style: { 'width': 'mapData(weight, 0.3, 1, 0.5, 2)', 'line-color': 'var(--accent)', 'opacity': 'mapData(weight, 0.3, 1, 0.2, 0.6)', 'line-style': 'dashed' }},
+      // Hover: si accende il vicinato, come in Obsidian
+      { selector: '.dim', style: { 'opacity': 0.08 }},
+      { selector: 'node.near', style: { 'opacity': 1, 'text-opacity': 1, 'min-zoomed-font-size': 0 }},
+      { selector: 'edge.near', style: { 'opacity': 1, 'line-color': c.accent, 'width': 1.2 }},
+      { selector: 'node.focus', style: { 'background-color': c.accent, 'border-color': c.accent, 'text-opacity': 1, 'font-weight': 600, 'z-index': 99 }}
     ];
+  }
+
+  // Dopo il layout a forze: rimappa i nodi su un disco pieno.
+  // Ogni nodo conserva la sua direzione dal centro e il suo "ordine" di distanza
+  // (chi era al centro resta al centro), ma la densità diventa uniforme e il contorno rotondo.
+  function circularize(cy) {
+    const nodes = cy.nodes();
+    if (nodes.length < 3) return;
+    const pos = nodes.map(n => n.position());
+    const cx = pos.reduce((s, p) => s + p.x, 0) / pos.length;
+    const cyy = pos.reduce((s, p) => s + p.y, 0) / pos.length;
+    const polar = nodes.map(n => {
+      const p = n.position(), dx = p.x - cx, dy = p.y - cyy;
+      return { n, a: Math.atan2(dy, dx), r: Math.hypot(dx, dy) };
+    }).sort((p, q) => p.r - q.r);
+    const R = Math.sqrt(polar.length) * 34;          // ~34px tra un punto e l'altro
+    polar.forEach((p, i) => {
+      const r = R * Math.sqrt((i + 0.5) / polar.length);
+      p.n.position({ x: cx + r * Math.cos(p.a), y: cyy + r * Math.sin(p.a) });
+    });
+    cy.fit(undefined, 40);
+  }
+
+  function layoutOptions(animate) {
+    // Ripiego se il plugin cose-bilkent non è stato caricato dal CDN
+    if (state.graph.layout === 'cose-bilkent' && !hasLayout('cose-bilkent')) state.graph.layout = 'cose';
+    if (state.graph.layout === 'sphere') return { name: 'preset', fit: false };
+    const base = { name: state.graph.layout, fit: true, padding: 40, animate };
+    if (['cose-bilkent', 'cose'].includes(state.graph.layout)) base.stop = ev => circularize(ev.cy);
+    if (state.graph.layout === 'cose-bilkent') Object.assign(base, {
+      animate: animate ? 'end' : false, randomize: true, nodeRepulsion: 12000, idealEdgeLength: 90,
+      edgeElasticity: 0.3, gravity: 0.2, gravityRange: 3.8, numIter: 3000, tile: false
+    });
+    if (state.graph.layout === 'cose') Object.assign(base, { nodeRepulsion: () => 16000, idealEdgeLength: () => 90, gravity: 0.4 });
+    if (state.graph.layout === 'concentric') Object.assign(base, { concentric: n => n.data('deg'), levelWidth: () => 3, minNodeSpacing: 28 });
+    return base;
+  }
+
+  function hasLayout(name) {
+    try { cytoscape({ headless: true }).layout({ name }); return true; } catch (e) { return false; }
+  }
+
+  function renderGraph() {
+    stopSphere();
+    if (state.graph.cy) state.graph.cy.destroy();
+    const cy = state.graph.cy = cytoscape({
+      container: els.cy[0],
+      elements: buildElements(),
+      style: graphStyle(),
+      layout: layoutOptions(false),
+      minZoom: 0.15, maxZoom: 4, wheelSensitivity: 0.2,
+      boxSelectionEnabled: false, autounselectify: true
+    });
+
+    cy.on('tap', 'node', e => {
+      const d = e.target.data();
+      if (d.isDoc) openReader(d.id, state.query);
+      else if (d.term) toggleTagFilter(d.term, true);
+    });
+    // Sfera: trascina lo sfondo per ruotarla
+    cy.on('tapstart', e => { if (e.target === cy && sphere.raf) sphere.drag = { ...e.renderedPosition }; });
+    cy.on('tapdrag', e => {
+      if (!sphere.drag) return;
+      const p = e.renderedPosition;
+      sphere.ay += (p.x - sphere.drag.x) * 0.006;
+      sphere.ax = Math.max(-1.45, Math.min(1.45, sphere.ax - (p.y - sphere.drag.y) * 0.006));
+      sphere.drag = { ...p }; sphere.dirty = true;
+    });
+    cy.on('tapend', () => { sphere.drag = null; });
+    if (state.graph.layout === 'sphere') startSphere(cy);
+
+    cy.on('mouseover', 'node', e => focusNode(e.target, true));
+    cy.on('mouseout', 'node', e => focusNode(e.target, false));
+
+    // Il canvas non si ridisegna da solo quando arrivano i webfont
+    if (document.fonts) document.fonts.ready.then(() => cy.style(graphStyle()).update());
+    $(window).off('resize.sphere').on('resize.sphere', debounce(() => { if (sphere.raf) fitSphere(false); }, 150));
+
+    renderLegend();
+    highlightGraph();
+  }
+
+  function focusNode(node, on) {
+    const cy = state.graph.cy; if (!cy || !node || node.empty()) return;
+    state.graph.hover = on;                 // la sfera si ferma mentre sei su un nodo
+    cy.batch(() => {
+      cy.elements().removeClass('dim near focus');
+      if (!on) return;
+      const hood = node.closedNeighborhood();
+      cy.elements().not(hood).addClass('dim');
+      hood.addClass('near');
+      node.addClass('focus');
+    });
+    els.cy.css('cursor', on ? 'pointer' : '');
+    els.resultsList.find('.is-hover').removeClass('is-hover');
+    if (on && node.data('isDoc')) els.resultsList.find(`[data-doc-id="${CSS.escape(node.id())}"]`).addClass('is-hover');
+  }
+
+  function highlightGraph() {
+    const cy = state.graph.cy; if (!cy) return;
+    const active = !!state.query || hasFilters();
+    const ids = new Set(state.results.map(r => r.doc.id));
+    cy.batch(() => {
+      cy.elements().removeClass('faded hit');
+      if (!active) return;
+      const hits = cy.nodes('.doc').filter(n => ids.has(n.id()));
+      hits.addClass('hit');
+      const keep = hits.union(hits.connectedEdges().filter(e => e.connectedNodes().every(n => !n.data('isDoc') || ids.has(n.id()))));
+      const keepAll = keep.union(keep.connectedNodes().filter(n => !n.data('isDoc')));
+      cy.elements().not(keepAll).addClass('faded');
+    });
   }
 
   function renderLegend() {
-    const items = [
-      { label: 'Giornali', class: 'shape-square', bg: 'var(--type-giornale-bg)', fg: 'var(--type-giornale-fg)' },
-      { label: 'Libri', class: 'shape-ellipse', bg: 'var(--type-libro-bg)', fg: 'var(--type-libro-fg)' },
-      { label: 'Appunti', class: 'shape-diamond', bg: 'var(--type-appunti-bg)', fg: 'var(--type-appunti-fg)' },
-      { label: 'Altro', class: 'shape-hexagon', bg: 'var(--type-altro-bg)', fg: 'var(--type-altro-fg)' },
-      { label: 'Argomento (cluster)', class: 'dashed', bg: 'var(--compound-border)', isDashed: true },
-      { label: 'Riferimento', class: 'line', bg: 'var(--link-riferimento)', isLine: true, arrow: 'triangle' },
-      { label: 'Argomento', class: 'line', bg: 'var(--link-argomento)', isLine: true, arrow: 'vee' },
-      { label: 'Relazione', class: 'line', bg: 'var(--link-relazione)', isLine: true, arrow: 'circle' },
-      { label: 'Similitudine (auto)', class: 'line', bg: 'var(--accent)', isLine: true, isDashed: true }
-    ];
-    els.graphLegend.html(items.map(item => `
-      <span class="legend-item">
-        <span class="legend-swatch ${item.class || ''}" style="${item.isLine ? 'width:24px;height:2px;border-radius:1px;' : ''} background: ${item.isDashed ? 'repeating-linear-gradient(90deg,'+item.bg+','+item.bg+' 4px,transparent 4px,transparent 8px)' : item.bg}; ${item.arrow ? '' : ''}"></span>
-        ${escapeHtml(item.label)}
-      </span>
-    `).join(''));
-  }
-
-  function updateGraphOptions() {
-    const cy = state.graph.cy; if (!cy) return;
-    // Labels
-    cy.nodes().style('label', state.graph.showLabels ? 'data(label)' : '');
-    cy.nodes(':parent').style('label', state.graph.showLabels ? 'data(label)' : '');
-    // Layout
-    if (cy.layout() && cy.layout().name !== state.graph.layout) {
-      cy.layout({ name: state.graph.layout, animate: true, fit: true, padding: 30 }).run();
-    }
-  }
-
-  function updateGraphColors() {
-    const cy = state.graph.cy; if (!cy) return;
-    cy.style(graphStylesheet()).update();
-  }
-
-  function highlightGraphResults() {
-    const cy = state.graph.cy; if (!cy) return;
-    const resultIds = new Set(state.searchResults.map(r => r.id));
-    cy.nodes().forEach(n => {
-      if (n.data().isDoc) {
-        if (resultIds.has(n.id())) {
-          n.addClass('highlighted-result');
-        } else {
-          n.removeClass('highlighted-result');
-        }
-      }
-    });
-    // Aggiungi stile dinamico per highlighted
-    if (!document.getElementById('graph-highlight-style')) {
-      const style = document.createElement('style');
-      style.id = 'graph-highlight-style';
-      style.textContent = `
-        .highlighted-result { border-width: 3px !important; border-color: var(--accent) !important; box-shadow: 0 0 12px var(--accent); z-index: 50; }
-      `;
-      document.head.appendChild(style);
-    }
-  }
-
-  function clearResultsHighlight() {
-    const cy = state.graph.cy; if (!cy) return;
-    cy.nodes().removeClass('highlighted-result');
-  }
-
-  function filterByTopic(topic) {
-    state.filters.tags = [topic];
-    els.filterTags.val([topic]);
-    doSearch(state.lastQuery || '');
+    els.legend.html(`
+      <span class="legend-item"><span class="legend-dot doc"></span>articolo</span>
+      <span class="legend-item"><span class="legend-dot topic"></span>argomento</span>
+      <span class="legend-item"><span class="legend-dot tag"></span>tag</span>
+      <span class="legend-item"><span class="legend-line"></span>collegamento</span>
+      ${state.graph.cluster ? '' : '<span class="legend-item"><span class="legend-line dashed"></span>simile</span>'}`);
   }
 
   // =========================================================================
-  // READER MODAL
+  // LETTORE
   // =========================================================================
-  function openReader(docId, searchTerm = '') {
-    const doc = state.documents.find(d => d.id === docId);
+  function openReader(docId, query = '', paraTarget) {
+    const doc = state.byId.get(docId);
     if (!doc) return;
-    state.reader.currentDoc = doc;
-    state.reader.currentParaIndex = 0;
-    state.reader.searchTerm = searchTerm;
-    state.reader.matches = [];
-    state.reader.currentMatchIndex = -1;
+    const r = state.reader;
+    r.doc = doc; r.query = query || '';
+    els.suggestions.hide();
 
-    renderReaderMeta(doc);
-    renderReaderContent(doc, searchTerm);
-    renderReaderNav(doc);
-    findMatches(doc, searchTerm);
-    updateMatchCounter();
+    // Intestazione
+    els.readerCrumb.html(`<i class="glyph ${doc.type}" aria-hidden="true"></i>${TYPE_LABEL[doc.type]}${doc.source ? ` <span>·</span> ${escapeHtml(doc.source)}` : ''}`);
+    const pages = [...new Set(doc.content.map(p => p.page))];
+    els.readerHead.html(`
+      ${doc.kicker ? `<p class="reader-kicker">${escapeHtml(doc.kicker)}</p>` : ''}
+      <h1 class="reader-title" id="reader-title">${escapeHtml(doc.title)}</h1>
+      <div class="reader-sub">
+        ${doc.author ? `<span class="reader-author">${escapeHtml(doc.author)}</span>` : ''}
+        <span>${escapeHtml(docDate(doc))}</span>
+        <span>${plural(doc.content.length, 'paragrafo', 'paragrafi')}</span>
+        <span>${pages.length > 1 ? `pp. ${pages[0]}–${pages[pages.length - 1]}` : `p. ${pages[0] ?? 1}`}</span>
+        <span>${escapeHtml(doc.id)}</span>
+        ${doc.scans && doc.scans.length ? `<span title="Foto originali della pagina">scan: ${doc.scans.map(escapeHtml).join(', ')}</span>` : ''}
+      </div>
+      ${doc.tags.length ? `<div class="reader-tags">${doc.tags.map(t => `<button type="button" class="tag" data-tag="${escapeHtml(t)}">${escapeHtml(t)}</button>`).join('')}</div>` : ''}`);
 
-    els.readerModal.hidden = false;
-    document.body.style.overflow = 'hidden';
-    // Focus per keyboard
-    setTimeout(() => els.readerClose[0].focus(), 50);
-    // Scroll al primo match
-    if (state.reader.matches.length > 0) {
-      state.reader.currentMatchIndex = 0;
-      scrollToMatch(0);
+    // Corpo, con separatore a ogni cambio pagina
+    let lastPage = null;
+    els.readerBody.html(doc.content.map((p, i) => {
+      const newPage = p.page !== lastPage; lastPage = p.page;
+      return `${newPage ? `<div class="page-break" aria-hidden="true">Pagina ${escapeHtml(p.page)}</div>` : ''}
+      <section class="para" id="${escapeHtml(p.id)}" data-index="${i}">
+        <span class="para-ref">p.${escapeHtml(p.page)} · §${i + 1}</span>
+        <p>${highlight(p.text, r.query)}</p>
+      </section>`;
+    }).join(''));
+    els.paraJump.html(doc.content.map((p, i) => `<option value="${i}">p.${escapeHtml(p.page)} · §${i + 1}</option>`).join(''));
+
+    r.hits = els.readerBody.find('mark').toArray();
+    r.hitIndex = -1;
+    els.matchNav.prop('hidden', !r.hits.length);
+
+    els.reader.prop('hidden', false);
+    $('body').css('overflow', 'hidden');
+    els.readerScroll.scrollTop(0);
+
+    // Posizionamento: paragrafo richiesto → primo match in quel paragrafo → primo match
+    let paraIndex = typeof paraTarget === 'number' ? paraTarget
+      : typeof paraTarget === 'string' ? doc.content.findIndex(p => p.id === paraTarget) : -1;
+    if (r.hits.length) {
+      let hi = 0;
+      if (paraIndex >= 0) {
+        const inPara = r.hits.findIndex(m => +$(m).closest('.para').data('index') === paraIndex);
+        if (inPara >= 0) hi = inPara;
+      }
+      setTimeout(() => goToHit(hi), 60);
+    } else {
+      setTimeout(() => goToPara(Math.max(0, paraIndex), paraIndex >= 0), 60);
     }
+    updateMatchCounter();
+    setHash(`doc:${doc.id}`);
+    setTimeout(() => els.readerClose.trigger('focus'), 80);
   }
 
   function closeReader() {
-    els.readerModal.hidden = true;
-    document.body.style.overflow = '';
-    state.reader.currentDoc = null;
-    clearResultsHighlight();
-    // Rimuovi highlight dai paragrafi
-    $$('.reader-paragraph.current-match').forEach(el => el.classList.remove('current-match'));
+    if (els.reader.prop('hidden')) return;
+    els.reader.prop('hidden', true);
+    $('body').css('overflow', '');
+    state.reader.doc = null;
+    setHash(state.query ? `search:${encodeURIComponent(state.query)}` : '');
   }
 
-  function renderReaderMeta(doc) {
-    const clone = els.readerMetaTemplate.content.cloneNode(true);
-    clone.querySelector('.reader-type-badge').textContent = doc.type;
-    clone.querySelector('.reader-type-badge').classList.add(doc.type);
-    clone.querySelector('.reader-date').textContent = formatDate(doc.date);
-    clone.querySelector('.reader-date').dateTime = doc.date || '';
-    clone.querySelector('.reader-source').textContent = doc.source || '—';
-    clone.querySelector('.reader-title').textContent = doc.title;
-    const tagsEl = clone.querySelector('.reader-tags');
-    doc.tags.forEach(tag => {
-      const tc = els.tagChipTemplate.content.cloneNode(true);
-      tc.querySelector('.tag-chip').textContent = tag;
-      tagsEl.appendChild(tc);
-    });
-    els.readerMeta.innerHTML = '';
-    els.readerMeta.appendChild(clone);
+  function goToPara(i, mark = true) {
+    const doc = state.reader.doc; if (!doc) return;
+    i = Math.max(0, Math.min(doc.content.length - 1, i));
+    state.reader.paraIndex = i;
+    const $p = els.readerBody.find('.para').removeClass('is-current').eq(i);
+    if (mark) $p.addClass('is-current');
+    if ($p[0]) $p[0].scrollIntoView({ behavior: 'smooth', block: i === 0 && !mark ? 'start' : 'center' });
+    els.paraJump.val(i);
+    els.prevPara.prop('disabled', i === 0);
+    els.nextPara.prop('disabled', i === doc.content.length - 1);
+    els.readerPos.text(`§ ${i + 1} / ${doc.content.length} · p. ${doc.content[i].page}`);
+    setHash(`doc:${doc.id}:${doc.content[i].id}`);
   }
 
-  function renderReaderContent(doc, searchTerm) {
-    const terms = searchTerm.toLowerCase().split(/\s+/).filter(t => t.length > 1);
-    const html = doc.content.map((para, i) => `
-      <section class="reader-paragraph" id="${para.id}" data-index="${i}" data-page="${para.page}">
-        <span class="para-num">p. ${para.page} · §${i + 1} · ${para.id}</span>
-        <div class="para-text">${highlightText(escapeHtml(para.text), terms)}</div>
-      </section>
-    `).join('');
-    els.readerContent.innerHTML = html;
-  }
-
-  function highlightText(html, terms) {
-    terms.forEach(term => {
-      const regex = new RegExp(`(${escapeHtml(term)})`, 'gi');
-      html = html.replace(regex, '<mark>$1</mark>');
-    });
-    return html;
-  }
-
-  function renderReaderNav(doc) {
-    const total = doc.content.length;
-    const jump = els.readerParaJump[0];
-    jump.innerHTML = doc.content.map((p, i) => `
-      <option value="${i}">p.${p.page} §${i+1}</option>
-    `).join('');
-    jump.value = 0;
-    updateNavButtons(0, total);
-  }
-
-  function updateNavButtons(current, total) {
-    els.readerPrevPara.prop('disabled', current === 0);
-    els.readerNextPara.prop('disabled', current === total - 1);
-    els.readerPrevMatch.prop('disabled', state.reader.matches.length === 0);
-    els.readerNextMatch.prop('disabled', state.reader.matches.length === 0);
-  }
-
-  function findMatches(doc, searchTerm) {
-    if (!searchTerm) return;
-    const terms = searchTerm.toLowerCase().split(/\s+/).filter(t => t.length > 1);
-    state.reader.matches = [];
-    doc.content.forEach((para, pi) => {
-      const text = para.text.toLowerCase();
-      terms.forEach(term => {
-        let idx = text.indexOf(term);
-        while (idx !== -1) {
-          state.reader.matches.push({ paraIndex: pi, start: idx, end: idx + term.length, term });
-          idx = text.indexOf(term, idx + 1);
-        }
-      });
-    });
-    // Sort by paragraph then position
-    state.reader.matches.sort((a,b) => a.paraIndex - b.paraIndex || a.start - b.start);
-  }
-
-  function scrollToMatch(matchIdx) {
-    if (matchIdx < 0 || matchIdx >= state.reader.matches.length) return;
-    const match = state.reader.matches[matchIdx];
-    const paraEl = $(`.reader-paragraph[data-index="${match.paraIndex}"]`, els.readerContent);
-    if (paraEl) {
-      // Rimuovi highlight precedente
-      $$('.reader-paragraph.current-match').forEach(el => el.classList.remove('current-match'));
-      // Aggiungi highlight
-      paraEl.classList.add('current-match');
-      paraEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      state.reader.currentParaIndex = match.paraIndex;
-      els.readerParaJump.val(match.paraIndex);
-      updateNavButtons(match.paraIndex, state.reader.currentDoc.content.length);
-    }
-  }
-
-  function updateMatchCounter() {
-    const { matches, currentMatchIndex } = state.reader;
-    if (matches.length === 0) {
-      els.matchCounter.textContent = '—';
-    } else {
-      els.matchCounter.textContent = `${currentMatchIndex + 1} / ${matches.length}`;
-    }
-  }
-
-  // Reader Navigation
-  function navigateMatch(delta) {
-    const { matches, currentMatchIndex } = state.reader;
-    if (matches.length === 0) return;
-    let newIdx = currentMatchIndex + delta;
-    if (newIdx < 0) newIdx = matches.length - 1;
-    if (newIdx >= matches.length) newIdx = 0;
-    state.reader.currentMatchIndex = newIdx;
-    scrollToMatch(newIdx);
+  function goToHit(n) {
+    const r = state.reader;
+    if (!r.hits.length) return;
+    r.hitIndex = (n + r.hits.length) % r.hits.length;
+    $(r.hits).removeClass('is-current-hit');
+    const m = $(r.hits[r.hitIndex]).addClass('is-current-hit');
+    const idx = +m.closest('.para').data('index');
+    goToPara(idx);
+    m[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
     updateMatchCounter();
   }
 
-  function navigatePara(delta) {
-    const doc = state.reader.currentDoc; if (!doc) return;
-    const newIdx = state.reader.currentParaIndex + delta;
-    if (newIdx < 0 || newIdx >= doc.content.length) return;
-    state.reader.currentParaIndex = newIdx;
-    // Rimuovi highlight match
-    $$('.reader-paragraph.current-match').forEach(el => el.classList.remove('current-match'));
-    // Highlight paragrafo corrente
-    const paraEl = $(`.reader-paragraph[data-index="${newIdx}"]`, els.readerContent);
-    if (paraEl) {
-      paraEl.classList.add('current-match');
-      paraEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }
-    els.readerParaJump.val(newIdx);
-    updateNavButtons(newIdx, doc.content.length);
-  }
-
-  function jumpToPara(index) {
-    navigatePara(index - state.reader.currentParaIndex);
+  function updateMatchCounter() {
+    const r = state.reader;
+    els.matchCounter.text(r.hits.length ? `${Math.max(r.hitIndex, 0) + 1} / ${r.hits.length}` : '');
   }
 
   // =========================================================================
-  // FOOTER STATS
+  // AZIONI
   // =========================================================================
-  function updateFooterStats() {
-    const totalParas = state.documents.reduce((sum, d) => sum + d.content.length, 0);
-    els.docCountTotal.textContent = state.documents.length.toLocaleString('it-IT');
-    // Potremmo aggiungere paragrafi totali se vogliamo
+  function setTypeFilter(type) { state.filters.type = type; refresh(); }
+  function toggleTagFilter(tag, only) {
+    const tags = state.filters.tags;
+    if (only) state.filters.tags = tags.length === 1 && tags[0] === tag ? [] : [tag];
+    else state.filters.tags = tags.includes(tag) ? tags.filter(t => t !== tag) : [...tags, tag];
+    refresh();
+  }
+  function runSearch(q) {
+    state.query = q.trim();
+    refresh();
+    if (!state.reader.doc) setHash(state.query ? `search:${encodeURIComponent(state.query)}` : '');
   }
 
   // =========================================================================
-  // EVENT BINDINGS
+  // HASH (deep link)
   // =========================================================================
-  function bindEvents() {
-    // Theme
-    els.themeToggle.on('click', () => setTheme(getTheme() === 'crimson' ? 'mono' : 'crimson'));
-    $(document).on('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key === 't') { e.preventDefault(); els.themeToggle.click(); } });
-
-    // Search input
-    els.searchInput.on('input', () => {
-      searchDebounced();
-      suggestionDebounced();
-    });
-    els.searchInput.on('keydown', e => {
-      if (e.key === 'Escape') { els.searchInput.val('').blur(); doSearch(''); els.searchSuggestions.hide(); }
-      if (e.key === 'Enter') { e.preventDefault(); doSearch(els.searchInput.val().trim()); els.searchSuggestions.hide(); }
-      if (e.key === 'ArrowDown') { e.preventDefault(); highlightNextSuggestion(1); }
-      if (e.key === 'ArrowUp') { e.preventDefault(); highlightNextSuggestion(-1); }
-    });
-    // Focus search with Cmd+K
-    $(document).on('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); els.searchInput.focus(); } });
-
-    // Suggestions delegation
-    els.searchSuggestions.on('click', '.search-suggestion-item', function() {
-      const docId = this.dataset.docId;
-      els.searchInput.val('');
-      doSearch('');
-      els.searchSuggestions.hide();
-      openReader(docId, state.lastQuery);
-    });
-
-    // Filter pills (type)
-    els.filterPills.forEach(btn => {
-      btn.addEventListener('click', () => {
-        els.filterPills.forEach(b => { b.classList.remove('active'); b.setAttribute('aria-pressed', 'false'); });
-        btn.classList.add('active'); btn.setAttribute('aria-pressed', 'true');
-        state.filters.type = btn.dataset.type;
-        doSearch(state.lastQuery);
-      });
-    });
-
-    // Filter tags
-    els.filterTags.on('change', () => {
-      state.filters.tags = els.filterTags.val() || [];
-      doSearch(state.lastQuery);
-    });
-
-    // Filter date
-    els.filterDateFrom.on('change', () => { state.filters.dateFrom = els.filterDateFrom.val(); doSearch(state.lastQuery); });
-    els.filterDateTo.on('change', () => { state.filters.dateTo = els.filterDateTo.val(); doSearch(state.lastQuery); });
-
-    // Filter source
-    els.filterSource.on('change', () => { state.filters.source = els.filterSource.val(); doSearch(state.lastQuery); });
-
-    // Clear filters
-    els.clearFilters.on('click', () => {
-      state.filters = { type: '', tags: [], dateFrom: '', dateTo: '', source: '' };
-      els.filterPills.forEach(b => { b.classList.toggle('active', b.dataset.type === ''); b.setAttribute('aria-pressed', b.dataset.type === ''); });
-      els.filterTags.val([]);
-      els.filterDateFrom.val('');
-      els.filterDateTo.val('');
-      els.filterSource.val('');
-      doSearch(state.lastQuery);
-    });
-
-    // Result cards delegation
-    els.resultsList.on('click', '.result-card', function() {
-      const docId = this.dataset.docId;
-      const resultIndex = +this.dataset.resultIndex;
-      const doc = state.searchResults[resultIndex];
-      openReader(docId, state.lastQuery);
-    });
-    els.resultsList.on('keydown', '.result-card', function(e) {
-      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.click(); }
-    });
-
-    // Graph controls
-    els.graphShowLabels.on('change', () => { state.graph.showLabels = els.graphShowLabels.prop('checked'); updateGraphOptions(); });
-    els.graphCluster.on('change', () => { state.graph.clusterByTopic = els.graphCluster.prop('checked'); renderGraph(); highlightGraphResults(); });
-    els.graphLayout.on('change', () => { state.graph.layout = els.graphLayout.val(); updateGraphOptions(); });
-    els.graphFit.on('click', () => { state.graph.cy?.fit(null, 30); });
-
-    // Reader
-    els.readerClose.on('click', closeReader);
-    els.readerBackdrop.on('click', closeReader);
-    els.readerPrevMatch.on('click', () => navigateMatch(-1));
-    els.readerNextMatch.on('click', () => navigateMatch(1));
-    els.readerPrevPara.on('click', () => navigatePara(-1));
-    els.readerNextPara.on('click', () => navigatePara(1));
-    els.readerParaJump.on('change', e => jumpToPara(+e.target.value));
-
-    // Keyboard in reader
-    $(document).on('keydown', e => {
-      if (els.readerModal.hidden) return;
-      if (e.key === 'Escape') { closeReader(); }
-      if ((e.metaKey || e.ctrlKey) && e.key === 'g') { e.preventDefault(); navigateMatch(e.shiftKey ? -1 : 1); }
-      if (e.key === 'ArrowLeft' && e.altKey) { e.preventDefault(); navigatePara(-1); }
-      if (e.key === 'ArrowRight' && e.altKey) { e.preventDefault(); navigatePara(1); }
-    });
-
-    // Click paragraph in reader per navigazione
-    els.readerContent.on('click', '.reader-paragraph', function() {
-      const idx = +this.dataset.index;
-      if (idx !== state.reader.currentParaIndex) {
-        $$('.reader-paragraph.current-match').forEach(el => el.classList.remove('current-match'));
-        this.classList.add('current-match');
-        state.reader.currentParaIndex = idx;
-        els.readerParaJump.val(idx);
-        updateNavButtons(idx, state.reader.currentDoc.content.length);
-      }
-    });
+  function setHash(h) {
+    const url = location.pathname + location.search + (h ? '#' + h : '');
+    history.replaceState(null, '', url);
   }
-
-  let suggestionHighlighted = -1;
-  function highlightNextSuggestion(dir) {
-    const items = $$('.search-suggestion-item', els.searchSuggestions[0]);
-    if (!items.length) return;
-    suggestionHighlighted = (suggestionHighlighted + dir + items.length) % items.length;
-    items.forEach((el, i) => el.classList.toggle('highlighted', i === suggestionHighlighted));
-    items[suggestionHighlighted].scrollIntoView({ block: 'nearest' });
-  }
-
-  // =========================================================================
-  // HASH ROUTING (deep linking)
-  // =========================================================================
   function handleHash() {
-    const hash = window.location.hash.slice(1);
+    const hash = decodeURIComponent(location.hash.slice(1));
     if (!hash) return;
     const [action, ...params] = hash.split(':');
     if (action === 'doc' && params[0]) {
-      openReader(params[0], params[2] || '');
-    } else if (action === 'search' && params[0]) {
-      const q = decodeURIComponent(params[0]);
-      els.searchInput.val(q);
-      doSearch(q);
-    } else if (action === 'topic' && params[0]) {
-      filterByTopic(decodeURIComponent(params[0]));
+      const q = params.slice(2).join(':');
+      if (q) { state.query = q; els.search.val(q); refresh(); }
+      openReader(params[0], q, params[1] || undefined);
+    } else if (action === 'search' && params.length) {
+      const q = params.join(':');
+      els.search.val(q); runSearch(q);
+    } else if (action === 'topic' && params.length) {
+      toggleTagFilter(params.join(':'), true);
     }
   }
 
-  function updateHash(action, ...params) {
-    window.location.hash = `${action}:${params.join(':')}`;
+  // =========================================================================
+  // EVENTI
+  // =========================================================================
+  function bindEvents() {
+    // Tema
+    els.themeOpts.on('click', function () { setTheme(this.dataset.themeSet); });
+
+    // Ricerca
+    const searchLater = debounce(() => runSearch(els.search.val()), 140);
+    els.search.on('input', () => { searchLater(); renderSuggestions(); });
+    els.search.on('keydown', e => {
+      if (e.key === 'ArrowDown' && moveSuggestion(1)) e.preventDefault();
+      else if (e.key === 'ArrowUp' && moveSuggestion(-1)) e.preventDefault();
+      else if (e.key === 'Enter') {
+        e.preventDefault();
+        const hl = els.suggestions.find('.is-hl');
+        if (hl.length) { hl.trigger('click'); return; }
+        runSearch(els.search.val()); els.suggestions.hide();
+      } else if (e.key === 'Escape') {
+        if (els.suggestions.is(':visible')) els.suggestions.hide();
+        else { els.search.val(''); runSearch(''); els.search.trigger('blur'); }
+      }
+    });
+    els.search.on('focus', renderSuggestions);
+    els.suggestions.on('mousedown', '.suggestion', function (e) { e.preventDefault(); });
+    els.suggestions.on('click', '.suggestion', function () {
+      runSearch(els.search.val());
+      openReader(this.dataset.docId, state.query, +this.dataset.para);
+    });
+    $(document).on('mousedown', e => {
+      if (!$(e.target).closest('.search').length) els.suggestions.hide();
+      if (!$(e.target).closest('.popover-wrap').length) closeTagsPopover();
+    });
+
+    // Filtri
+    els.typeTabs.on('click', function () { setTypeFilter(this.dataset.type); });
+    els.tagsToggle.on('click', () => {
+      const open = els.tagsPopover.prop('hidden');
+      els.tagsPopover.prop('hidden', !open);
+      els.tagsToggle.attr('aria-expanded', String(open));
+      if (open) els.tagsSearch.val('').trigger('input').trigger('focus');
+    });
+    els.tagsSearch.on('input', function () {
+      const q = this.value.toLowerCase();
+      els.tagsList.find('.tag').each(function () { $(this).prop('hidden', q && !this.dataset.tag.toLowerCase().includes(q)); });
+    });
+    els.tagsList.on('click', '.tag', function () { toggleTagFilter(this.dataset.tag); });
+    els.source.on('change', () => { state.filters.source = els.source.val(); refresh(); });
+    els.dateFrom.on('change', () => { state.filters.dateFrom = els.dateFrom.val(); refresh(); });
+    els.dateTo.on('change', () => { state.filters.dateTo = els.dateTo.val(); refresh(); });
+    els.clear.on('click', () => { state.filters = { type: '', tags: [], source: '', dateFrom: '', dateTo: '' }; refresh(); });
+
+    // Risultati
+    els.resultsList.on('click', '.result', function () { openReader(this.dataset.docId, state.query, +this.dataset.para); });
+    els.resultsList.on('click', '.result .tag', function (e) { e.stopPropagation(); toggleTagFilter($(this).text(), true); });
+    els.resultsList.on('mouseenter', '.result', function () { if (state.graph.cy) focusNode(state.graph.cy.getElementById(this.dataset.docId), true); });
+    els.resultsList.on('mouseleave', '.result', function () { if (state.graph.cy) focusNode(state.graph.cy.getElementById(this.dataset.docId), false); });
+
+    // Grafo
+    els.showLabels.on('change', () => { state.graph.showLabels = els.showLabels.prop('checked'); state.graph.cy.style(graphStyle()).update(); });
+    els.cluster.on('change', () => { state.graph.cluster = els.cluster.prop('checked'); renderGraph(); });
+    els.layout.on('change', () => {
+      state.graph.layout = els.layout.val();
+      if (state.graph.layout === 'sphere') startSphere(state.graph.cy);
+      else { stopSphere(); state.graph.cy.layout(layoutOptions(true)).run(); }
+    });
+    els.fit.on('click', () => {
+      if (sphere.raf) fitSphere(true);
+      else state.graph.cy?.animate({ fit: { eles: state.graph.cy.elements(), padding: 60 } }, { duration: 300 });
+    });
+
+    // Lettore
+    els.readerClose.on('click', closeReader);
+    els.readerBack.on('click', closeReader);
+    els.prevMatch.on('click', () => goToHit(state.reader.hitIndex - 1));
+    els.nextMatch.on('click', () => goToHit(state.reader.hitIndex + 1));
+    els.prevPara.on('click', () => goToPara(state.reader.paraIndex - 1));
+    els.nextPara.on('click', () => goToPara(state.reader.paraIndex + 1));
+    els.paraJump.on('change', () => goToPara(+els.paraJump.val()));
+    els.readerBody.on('click', '.para', function () { goToPara(+this.dataset.index); });
+    els.readerHead.on('click', '.tag', function () { closeReader(); toggleTagFilter(this.dataset.tag, true); });
+
+    // Tastiera globale
+    $(document).on('keydown', e => {
+      const mod = e.metaKey || e.ctrlKey;
+      if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); els.search.trigger('focus').trigger('select'); return; }
+      if (state.reader.doc) {
+        if (e.key === 'Escape') { e.preventDefault(); closeReader(); }
+        else if (mod && e.key.toLowerCase() === 'g') { e.preventDefault(); goToHit(state.reader.hitIndex + (e.shiftKey ? -1 : 1)); }
+        else if (!isTyping(e) && (e.key === 'ArrowDown' || e.key === 'j')) { e.preventDefault(); goToPara(state.reader.paraIndex + 1); }
+        else if (!isTyping(e) && (e.key === 'ArrowUp' || e.key === 'k')) { e.preventDefault(); goToPara(state.reader.paraIndex - 1); }
+        return;
+      }
+      if (isTyping(e)) return;
+      if (e.key === '/') { e.preventDefault(); els.search.trigger('focus'); }
+      else if (e.key === 'f') els.fit.trigger('click');
+      else if (e.key === 'Escape') closeTagsPopover();
+    });
+
+    window.addEventListener('hashchange', handleHash);
   }
 
-  // Override openReader per hash
-  const originalOpenReader = openReader;
-  window.openReader = function(docId, searchTerm) {
-    originalOpenReader(docId, searchTerm);
-    updateHash('doc', docId, '', searchTerm || '');
-  };
-
-  window.addEventListener('hashchange', handleHash);
+  function closeTagsPopover() {
+    els.tagsPopover.prop('hidden', true);
+    els.tagsToggle.attr('aria-expanded', 'false');
+  }
 
   // =========================================================================
   // INIT
   // =========================================================================
-  function init() {
+  $(function () {
     cacheElements();
     setTheme(getTheme());
     bindEvents();
     loadDocuments();
-    handleHash();
-  }
+  });
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', init);
-  } else {
-    init();
-  }
-
-})();
+})(jQuery);

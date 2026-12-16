@@ -22,6 +22,12 @@
 | `tags` | string[] | No | Array di tag/argomenti (usati per grafo, filtri, similarità) |
 | `content` | Paragraph[] | No | Array di paragrafi (testo ricercabile) |
 | `links` | Link[] | No | Collegamenti manuali ad altri documenti |
+| `topics` | string[] | No | Argomenti per i cluster del grafo (default: uguali ai `tags`) |
+| `kicker` | string | No | Occhiello / rubrica sopra il titolo (es. `Cronache europee`) |
+| `author` | string | No | Firma dell'articolo |
+| `dateLabel` | string | No | Data da mostrare se quella esatta non c'è (es. `Novembre 2026`); `date` resta per ordinare e filtrare |
+| `pages` | number[] | No | Pagine fisiche occupate (es. `[12, 13]`) |
+| `scans` | string[] | No | Nomi dei file foto originali da cui viene il testo |
 
 * `id` viene generato automaticamente se mancante (`doc-{index}`).
 
@@ -78,3 +84,9 @@
 Opzione A — Modifica diretta `data/documents.json` (array `documents`)
 Opzione B — File separati per tipo + script merge (vedi `scripts/merge.js` se creato)
 Opzione C — Interfaccia admin futura (non prevista v1)
+
+## Convenzione giornali
+
+Un documento per articolo. `id` = `<testata><numero>-<nn>-<slug-titolo>` (es. `lc675-03-sovranisti-cooptati-nel-direttorio-europeo`),
+`source` = `<Testata> n. <numero>`, `page` di ogni paragrafo = pagina fisica del giornale.
+Link diretto a un paragrafo: `#doc:<id>:<paraId>` (es. `#doc:lc675-12-crisi-dell-ordine-riarmo-e-intelligenza-artifici:p-7`).

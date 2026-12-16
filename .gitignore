@@ -1,0 +1,5 @@
+.DS_Store
+.claude/
+tools/ocr/json/
+tools/ocr/tiles/
+tools/ocr/ocr
