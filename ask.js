@@ -21,6 +21,8 @@
     return { rows, df, avg: rows.reduce((s, r) => s + r.len, 0) / (rows.length || 1) };
   }
 
+  const RANK = { libro: 1.7, giornale: 1.3, appunti: 1, altro: 0.75 };   // gerarchia: libri > giornali > appunti > altro
+  const TIPO = { libro: 'Libro', giornale: 'Giornale', appunti: 'Appunti', altro: 'Altro' };
   function search(question) {
     index = index || buildIndex();
     const terms = [...new Set(words(question))], N = index.rows.length;
@@ -31,11 +33,11 @@
         const df = index.df.get(t);
         score += Math.log(1 + (N - df + 0.5) / (df + 0.5)) * f * 2.2 / (f + 1.2 * (0.25 + 0.75 * r.len / index.avg));
       });
-      return { ...r, score };
+      return { ...r, score: score * (RANK[r.doc.type] || 1) };
     }).filter(r => r.score > 0).sort((a, b) => b.score - a.score).slice(0, 6);
   }
 
-  const ref = h => `${h.doc.title} — ${h.doc.source || ''}, p. ${h.p.page}`;
+  const ref = h => `${TIPO[h.doc.type] || ''} — ${h.doc.title} — ${h.doc.source || ''}, p. ${h.p.page}`;
   const turns = [];          // fonti di ogni risposta, per le citazioni cliccabili
   let abort = null;
   const isSearch = t => { const s = t.replace(/^\W{0,4}/, '').toUpperCase(); return 'CERCA:'.startsWith(s) || /^CERCA\s*:/.test(s); };
@@ -62,7 +64,7 @@
   const cards = sources => sources.map((h, i) => `
     <button type="button" class="src" data-hit="${i}">
       <span class="src-n">${i + 1}</span>
-      <span class="src-body"><strong>${esc(h.doc.title)}</strong><small>${esc(h.doc.source || '')} · p. ${esc(h.p.page)}</small><span>${esc(h.p.text.slice(0, 160))}…</span></span>
+      <span class="src-body"><strong>${esc(h.doc.title)}</strong><small>${esc(TIPO[h.doc.type] || '')} · ${esc(h.doc.source || '')} · p. ${esc(h.p.page)}</small><span>${esc(h.p.text.slice(0, 160))}…</span></span>
     </button>`).join('');
 
   const scroll = () => { const el = document.getElementById('ask-scroll'); el.scrollTop = el.scrollHeight; };
@@ -104,6 +106,9 @@
           if (!seen.has(key) && hits.length < 20) { seen.add(key); hits.push(h); }
         });
       });
+      // ordine di lettura e di numerazione: libri, giornali, appunti, altro; poi per pertinenza
+      const ORD = { libro: 0, giornale: 1, appunti: 2, altro: 3 };
+      hits.sort((x, y) => (ORD[x.doc.type] ?? 3) - (ORD[y.doc.type] ?? 3) || y.score - x.score);
       if (!hits.length) return;
       const nDocs = new Set(hits.map(h => h.doc.id)).size;
       $turn.find('.sources').prop('hidden', false).find('summary').text(`${hits.length} fonti da ${nDocs} ${nDocs === 1 ? 'documento' : 'documenti'}`);
@@ -111,22 +116,24 @@
     }
 
     setBusy(true); abort = new AbortController();
-    say('Penso a cosa cercare…');
+    say('Cerco nell\'archivio…');
     let answer = '', cut = '';
-    try {
-      for (let step = 0; step <= 3; step++) {
-        answer = '';
-        const res = await fetch('/api/ask', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: abort.signal,
-          body: JSON.stringify({ question, step, queries, passages: hits.map(h => ({ doc: h.doc.id, p: h.p.id })) })
-        });
-        if (res.status === 429) throw new Error('Troppe domande, riprova tra un minuto');
-        if (!res.ok || !String(res.headers.get('content-type')).includes('event-stream')) {
-          const data = await res.json().catch(() => ({}));
-          throw new Error(data.error || 'La risposta AI funziona solo sul sito pubblicato su Netlify');
-        }
-        const reader = res.body.getReader(), decoder = new TextDecoder();
-        let buffer = '', raw = '', finished = false, finishReason = '', streamError = '';
+
+    // una chiamata al modello: restituisce il testo (anche parziale) e come è finita
+    async function callModel(step, partial) {
+      const res = await fetch('/api/ask', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: abort.signal,
+        body: JSON.stringify({ question, step, queries, partial, passages: hits.map(h => ({ doc: h.doc.id, p: h.p.id })) })
+      });
+      if (res.status === 429) throw new Error('Troppe domande, riprova tra un minuto');
+      if (!res.ok || !String(res.headers.get('content-type')).includes('event-stream')) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || 'La risposta AI funziona solo sul sito pubblicato su Netlify');
+      }
+      const reader = res.body.getReader(), decoder = new TextDecoder();
+      let buffer = '', raw = '', finished = false, reason = '', error = '';
+      const out = () => raw.replace(/^[\s\S]*<\/think>/, '').trim();
+      try {
         for (;;) {
           const { done, value } = await reader.read();
           if (done) break;
@@ -136,30 +143,46 @@
             if (!l.startsWith('data:')) return;
             let m; try { m = JSON.parse(l.slice(5)); } catch { return; }
             if (m.t) raw += m.t;
-            if (m.done) { finished = true; finishReason = m.reason; }
-            if (m.error) streamError = m.error;
+            if (m.done) { finished = true; reason = m.reason; }
+            if (m.error) error = m.error;
           });
-          answer = raw.replace(/^[\s\S]*<\/think>/, '').trim();
-          // finché può essere una richiesta di ricerca non la mostro
-          if (answer && !isSearch(answer)) {
-            const follow = nearBottom();
-            say('Scrivo la risposta…'); $out.addClass('is-typing').html(format(answer, hits));
-            if (follow) scroll();
+          const t = out();
+          if (t && !isSearch(t)) show((partial ? partial + ' ' : '') + t);
+        }
+      } catch (e) { if (e.name === 'AbortError') throw e; error = 'connessione interrotta'; }
+      return { text: out(), complete: finished && reason !== 'length' && !error, reason, error };
+    }
+    function show(text) {
+      const follow = nearBottom();
+      say('Scrivo la risposta…'); $out.addClass('is-typing').html(format(text, hits));
+      if (follow) scroll();
+    }
+
+    try {
+      collect([question]);                       // si parte già con una ricerca sulla domanda
+      for (let step = 1; step <= 3; step++) {
+        say(step === 1 ? 'Leggo i passaggi…' : 'Leggo i nuovi passaggi…');
+        let r = await callModel(step, '');
+        const wanted = r.text.match(/^\W{0,4}CERCA\s*:\s*(.+)/i);
+        if (wanted && step < 3) {
+          const next = wanted[1].split('|').map(q => q.replace(/["*]/g, '').trim()).filter(q => q && !queries.includes(q)).slice(0, 4);
+          if (next.length) {
+            say(`Cerco: ${next.join(', ')}`);
+            collect(next); $out.empty().removeClass('is-typing'); scroll();
+            continue;
           }
         }
-        if (!finished && !isSearch(answer)) cut = streamError || 'la risposta si è interrotta a metà';
-        else if (finishReason === 'length') cut = 'la risposta era troppo lunga e si è fermata';
-        const wanted = answer.match(/^\W{0,4}CERCA\s*:\s*(.+)/i);
-        if (step === 0 || (wanted && step < 3)) {
-          const next = (wanted ? wanted[1].split('|') : [question]).map(q => q.replace(/["*]/g, '').trim()).filter(q => q && !queries.includes(q)).slice(0, 4);
-          say(`Cerco: ${next.join(', ')}`);
-          collect(next.length ? next : [question]);
-          answer = ''; $out.empty().removeClass('is-typing');
-          scroll();
-          continue;
+        answer = r.text;
+        // se la risposta si ferma a metà la faccio riprendere, fino a 2 volte
+        for (let k = 0; k < 2 && answer && !r.complete && !isSearch(answer); k++) {
+          say('Completo la risposta…');
+          r = await callModel(3, answer);
+          answer = (answer + ' ' + r.text).trim();
         }
+        cut = answer && !r.complete ? (r.error || (r.reason === 'length' ? 'la risposta era troppo lunga e si è fermata' : 'la risposta si è interrotta')) : '';
         break;
       }
+      $out.removeClass('is-typing').html(format(answer.replace(/^\W{0,4}CERCA\s*:.*/i, ''), hits));
       if (!answer || /^\W{0,4}CERCA\s*:/i.test(answer)) throw new Error('Il modello non ha prodotto una risposta');
       if (cut) { say('Risposta incompleta'); $out.append(`<p class="error">Attenzione: ${esc(cut)}. <button type="button" class="agent-btn retry">Riprova</button></p>`); $turn.data('question', question); }
       else say(`Risposta pronta · ${queries.length} ricerche`);

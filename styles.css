@@ -61,43 +61,43 @@
   --results-w: 400px;
 }
 
-/* Palette 2 — Cremisi: #0D0A0B #450C1C #7D0D2C #A8092D #D2042D #F3F3F3 */
+/* Palette 2 — Bordeaux: vino scuro, avorio caldo, accento rosso granato (niente rosa) */
 [data-theme="crimson"] {
-  --bg:          #0D0A0B;
-  --panel:       #140A0D;
-  --raised:      #250B13;
-  --raised-2:    #450C1C;
-  --line:        rgba(210, 4, 45, 0.16);
-  --line-2:      rgba(210, 4, 45, 0.32);
-  --text:        #F3F3F3;
-  --text-2:      rgba(243, 243, 243, 0.66);
-  --text-3:      rgba(243, 243, 243, 0.42);
-  --accent:      #D2042D;
-  --accent-ink:  #F3F3F3;
-  --accent-soft: rgba(210, 4, 45, 0.14);
-  --mark-bg:     rgba(210, 4, 45, 0.30);
-  --mark-line:   #D2042D;
-  --focus:       rgba(210, 4, 45, 0.55);
+  --bg:          #130A0B;
+  --panel:       #1B0F11;
+  --raised:      #28151A;
+  --raised-2:    #3A1C25;
+  --line:        rgba(255, 230, 225, 0.09);
+  --line-2:      rgba(255, 230, 225, 0.18);
+  --text:        #F6EDEA;
+  --text-2:      rgba(246, 237, 234, 0.66);
+  --text-3:      rgba(246, 237, 234, 0.42);
+  --accent:      #C8414B;
+  --accent-ink:  #FFF4F0;
+  --accent-soft: rgba(200, 65, 75, 0.16);
+  --mark-bg:     rgba(200, 65, 75, 0.28);
+  --mark-line:   #D9525C;
+  --focus:       rgba(217, 82, 92, 0.5);
 
-  --t-giornale:        #D2042D;
-  --t-giornale-border: #D2042D;
-  --t-libro:           #0D0A0B;
-  --t-libro-border:    #D2042D;
-  --t-appunti:         #F3F3F3;
-  --t-appunti-border:  #F3F3F3;
-  --t-altro:           #7D0D2C;
-  --t-altro-border:    #A8092D;
+  --t-giornale:        #A8323F;
+  --t-giornale-border: #D9525C;
+  --t-libro:           #130A0B;
+  --t-libro-border:    #E8C9C2;
+  --t-appunti:         #E8C9C2;
+  --t-appunti-border:  #F6EDEA;
+  --t-altro:           #6B1F32;
+  --t-altro-border:    #A04456;
 
-  --g-edge:       #450C1C;
-  --g-edge-link:  #D2042D;
-  --g-cluster:    #450C1C;
-  --g-cluster-op: 0.28;
-  --g-cluster-bd: #7D0D2C;
-  --g-cluster-bg-css: rgba(69, 12, 28, 0.28);
-  --g-dot:        rgba(210, 4, 45, 0.10);
-  --g-doc:        #D2042D;
-  --g-topic:      #F3F3F3;
-  --g-tag:        #7D0D2C;
+  --g-edge:       #43252B;
+  --g-edge-link:  #D9525C;
+  --g-cluster:    #3A1C25;
+  --g-cluster-op: 0.3;
+  --g-cluster-bd: #5E2A35;
+  --g-cluster-bg-css: rgba(58, 28, 37, 0.3);
+  --g-dot:        rgba(255, 230, 225, 0.06);
+  --g-doc:        #D9525C;
+  --g-topic:      #F6EDEA;
+  --g-tag:        #8E3341;
 }
 
 /* --------------------------------------------------------------------------
@@ -214,7 +214,7 @@ font { background: none !important; box-shadow: none !important; }
 .theme-opt[aria-pressed="true"] { background: var(--raised-2); color: var(--text); }
 .swatch { width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(243,243,243,.25); }
 .swatch-mono    { background: conic-gradient(#F3F3F3 0 25%, #4D4D4D 0 50%, #2D2D2D 0 75%, #0D0A0B 0); }
-.swatch-crimson { background: conic-gradient(#D2042D 0 25%, #A8092D 0 50%, #7D0D2C 0 75%, #450C1C 0); }
+.swatch-crimson { background: conic-gradient(#D9525C 0 25%, #A8323F 0 50%, #6B1F32 0 75%, #3A1C25 0); }
 
 /* --------------------------------------------------------------------------
    FILTRI
@@ -573,3 +573,49 @@ mark {
 .agent-orb .orb-flow, .agent-orb .orb-glass { opacity: var(--sph, 1); }
 .agent-orb::before { opacity: calc(.55 * var(--sph, 1)); }
 .is-thinking .agent-orb::before { opacity: calc(.85 * var(--sph, 1)); }
+
+/* ==========================================================================
+   VERSIONE SMARTPHONE — attiva con <html data-ui="mobile">
+   ========================================================================== */
+[data-ui="mobile"] body { height: auto; min-height: 100dvh; overflow-x: hidden; overflow-y: auto; }
+[data-ui="mobile"] .topbar {
+  height: auto; grid-template-columns: 1fr auto; grid-template-areas: "brand actions" "search search"; gap: 8px 10px; padding: 8px 12px 10px;
+  position: sticky; top: 0; z-index: 50; background: var(--bg);
+}
+[data-ui="mobile"] .brand { grid-area: brand; }
+[data-ui="mobile"] .header-actions { grid-area: actions; gap: 6px; }
+[data-ui="mobile"] .search { grid-area: search; }
+[data-ui="mobile"] #search-input { height: 40px; font-size: 16px; border-radius: 12px; }   /* 16px: evita lo zoom automatico di iOS */
+[data-ui="mobile"] .search-kbd, [data-ui="mobile"] .brand-meta, [data-ui="mobile"] .theme-label { display: none; }
+[data-ui="mobile"] .ask-open { height: 32px; padding: 0 14px; }
+[data-ui="mobile"] .filters { height: auto; flex-direction: column; align-items: stretch; gap: 0; padding: 0 12px 8px; border-bottom: 1px solid var(--line); }
+[data-ui="mobile"] .type-tabs { height: 40px; overflow-x: auto; }
+[data-ui="mobile"] .filter-controls { overflow-x: auto; padding: 4px 0; scrollbar-width: none; }
+[data-ui="mobile"] .ctrl-dates { display: none; }
+[data-ui="mobile"] .popover { position: fixed; left: 12px; right: 12px; top: auto; bottom: 12px; width: auto; z-index: 90; }
+[data-ui="mobile"] .workspace { display: block; }
+[data-ui="mobile"] .graph { height: 46dvh; min-height: 280px; border-bottom: 1px solid var(--line); }
+[data-ui="mobile"] .graph-toolbar { top: 8px; left: 8px; right: 8px; height: auto; flex-wrap: wrap; padding: 4px 6px; }
+[data-ui="mobile"] .graph-legend { display: none; }
+[data-ui="mobile"] .results { border-left: 0; }
+[data-ui="mobile"] .results-list { overflow: visible; }
+[data-ui="mobile"] .result { padding: 14px 6px; }
+[data-ui="mobile"] .page-btn { min-width: 36px; height: 36px; }
+/* Lettore a tutto schermo */
+[data-ui="mobile"] .reader-sheet { width: 100%; border-left: 0; height: 100dvh; }
+[data-ui="mobile"] .reader-bar { padding: 0 8px 0 14px; height: 48px; }
+[data-ui="mobile"] .reader-crumb { display: none; }
+[data-ui="mobile"] #reader-para-jump { max-width: 96px; }
+[data-ui="mobile"] .reader-head { padding: 28px 18px 18px; }
+[data-ui="mobile"] .reader-body { padding: 18px 18px 80px; font-size: 1.06rem; }
+[data-ui="mobile"] .reader-foot .lbl { display: none; }
+/* Overview a tutto schermo, con la barra di scrittura sempre in vista */
+[data-ui="mobile"] .agent-sheet { top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100dvh; border-radius: 0; border: 0; }
+[data-ui="mobile"] .agent-bar { padding-top: max(12px, env(safe-area-inset-top)); }
+[data-ui="mobile"] .agent-thread { padding: 0 14px; }
+[data-ui="mobile"] .agent-empty { padding: 20px; }
+[data-ui="mobile"] .agent-orb.big { width: 110px; height: 110px; }
+[data-ui="mobile"] .agent-composer { padding: 8px 12px max(10px, env(safe-area-inset-bottom)); }
+[data-ui="mobile"] .agent-box textarea { font-size: 16px; }
+[data-ui="mobile"] .agent-note { display: none; }
+[data-ui="mobile"] .msg-user { max-width: 92%; }

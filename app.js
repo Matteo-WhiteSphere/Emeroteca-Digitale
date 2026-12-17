@@ -636,7 +636,7 @@
     if (['cose-bilkent', 'cose'].includes(state.graph.layout)) base.stop = ev => circularize(ev.cy);
     if (state.graph.layout === 'cose-bilkent') Object.assign(base, {
       animate: animate ? 'end' : false, randomize: true, nodeRepulsion: 12000, idealEdgeLength: 90,
-      edgeElasticity: 0.3, gravity: 0.2, gravityRange: 3.8, numIter: 3000, tile: false
+      edgeElasticity: 0.3, gravity: 0.2, gravityRange: 3.8, numIter: document.documentElement.dataset.ui === 'mobile' ? 500 : 3000, tile: false
     });
     if (state.graph.layout === 'cose') Object.assign(base, { nodeRepulsion: () => 16000, idealEdgeLength: () => 90, gravity: 0.4 });
     if (state.graph.layout === 'concentric') Object.assign(base, { concentric: n => n.data('deg'), levelWidth: () => 3, minNodeSpacing: 28 });
@@ -978,13 +978,26 @@
   }
 
   // Accesso per ask.js
-  window.Emeroteca = { docs: () => state.documents, open: openReader };
+  window.Emeroteca = {
+    docs: () => state.documents, open: openReader,
+    // chiamata dalle finestre quando cambiano dimensione
+    resizeGraph: () => {
+      const cy = state.graph.cy; if (!cy) return;
+      cy.resize();
+      if (sphere.raf) fitSphere(false); else cy.fit(null, 40);
+    }
+  };
 
   // =========================================================================
   // INIT
   // =========================================================================
   $(function () {
     cacheElements();
+    // Smartphone: grafo leggero (Organico, senza nodi tag) e meno iterazioni
+    if (document.documentElement.dataset.ui === 'mobile') {
+      state.graph.layout = 'cose-bilkent'; state.graph.cluster = false;
+      els.layout.val('cose-bilkent'); els.cluster.prop('checked', false);
+    }
     setTheme(getTheme());
     initTranslation();
     bindEvents();
