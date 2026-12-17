@@ -70,6 +70,7 @@
   function setBusy(v) {
     busy = v;
     $('#ask-panel').toggleClass('is-thinking', v);
+    setWave(v);
     $('#ask-send').toggleClass('is-busy', v).attr('aria-label', v ? 'Ferma' : 'Invia');
   }
 
@@ -111,7 +112,7 @@
 
     setBusy(true); abort = new AbortController();
     say('Penso a cosa cercare…');
-    let answer = '';
+    let answer = '', cut = '';
     try {
       for (let step = 0; step <= 3; step++) {
         answer = '';
@@ -125,17 +126,20 @@
           throw new Error(data.error || 'La risposta AI funziona solo sul sito pubblicato su Netlify');
         }
         const reader = res.body.getReader(), decoder = new TextDecoder();
-        let buffer = '', raw = '';
+        let buffer = '', raw = '', finished = false, finishReason = '', streamError = '';
         for (;;) {
           const { done, value } = await reader.read();
           if (done) break;
           buffer += decoder.decode(value, { stream: true });
           const lines = buffer.split('\n'); buffer = lines.pop();
           lines.forEach(l => {
-            if (!l.startsWith('data:') || l.includes('[DONE]')) return;
-            try { raw += JSON.parse(l.slice(5)).choices?.[0]?.delta?.content || ''; } catch { /* riga incompleta */ }
+            if (!l.startsWith('data:')) return;
+            let m; try { m = JSON.parse(l.slice(5)); } catch { return; }
+            if (m.t) raw += m.t;
+            if (m.done) { finished = true; finishReason = m.reason; }
+            if (m.error) streamError = m.error;
           });
-          answer = raw.replace(/<think>[\s\S]*?(<\/think>|$)/g, '').trim();
+          answer = raw.replace(/^[\s\S]*<\/think>/, '').trim();
           // finché può essere una richiesta di ricerca non la mostro
           if (answer && !isSearch(answer)) {
             const follow = nearBottom();
@@ -143,6 +147,8 @@
             if (follow) scroll();
           }
         }
+        if (!finished && !isSearch(answer)) cut = streamError || 'la risposta si è interrotta a metà';
+        else if (finishReason === 'length') cut = 'la risposta era troppo lunga e si è fermata';
         const wanted = answer.match(/^\W{0,4}CERCA\s*:\s*(.+)/i);
         if (step === 0 || (wanted && step < 3)) {
           const next = (wanted ? wanted[1].split('|') : [question]).map(q => q.replace(/["*]/g, '').trim()).filter(q => q && !queries.includes(q)).slice(0, 4);
@@ -155,7 +161,8 @@
         break;
       }
       if (!answer || /^\W{0,4}CERCA\s*:/i.test(answer)) throw new Error('Il modello non ha prodotto una risposta');
-      say(`Risposta pronta · ${queries.length} ricerche`);
+      if (cut) { say('Risposta incompleta'); $out.append(`<p class="error">Attenzione: ${esc(cut)}. <button type="button" class="agent-btn retry">Riprova</button></p>`); $turn.data('question', question); }
+      else say(`Risposta pronta · ${queries.length} ricerche`);
     } catch (err) {
       if (err.name === 'AbortError') say('Interrotta');
       else { say('Non riuscita'); $out.append(`<p class="error">${esc(err.message)}. Le fonti trovate restano qui sopra.</p>`); $turn.find('.sources').prop('open', true); }
@@ -167,20 +174,107 @@
     }
   }
 
-  // Sfera animata in stile assistente vocale: macchie di colore fluide dentro una sfera di vetro
-  const orbHtml = '<span class="orb-flow" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="orb-glass" aria-hidden="true"></span>';
+  // Sfera animata: macchie di colore fluide dentro una sfera di vetro. In più un nastro SVG nitido
+  // (bordo luminoso, gradiente, incroci bianchi) in cui la sfera si trasforma e da cui ritorna.
+  let orbCount = 0;
+  function orbHtml() {
+    const n = ++orbCount;
+    return `<span class="orb-flow" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="orb-glass" aria-hidden="true"></span>
+    <svg class="orb-wave" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="wg${n}" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" style="stop-color:var(--o4)"/><stop offset=".16" style="stop-color:var(--o3)"/>
+          <stop offset=".55" style="stop-color:var(--o2)"/><stop offset="1" style="stop-color:var(--o1)"/>
+        </linearGradient>
+        <filter id="wb${n}" x="-10%" y="-70%" width="120%" height="240%"><feGaussianBlur stdDeviation="1.4 3"/></filter>
+        <filter id="wn${n}" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="2.2 4"/></filter>
+      </defs>
+      <path class="w-glow" filter="url(#wb${n})" fill="none" stroke-width="5" vector-effect="non-scaling-stroke"/>
+      <path class="w-body" fill="url(#wg${n})" fill-opacity=".82" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>
+      <ellipse class="w-node" rx="4" ry="12" filter="url(#wn${n})"/><ellipse class="w-node" rx="4" ry="12" filter="url(#wn${n})"/><ellipse class="w-node" rx="4" ry="12" filter="url(#wn${n})"/>
+    </svg>`;
+  }
 
-  const close = () => $('#ask-panel').prop('hidden', true);
+  // Trasformazione sfera ↔ onda: il bordo passa da cerchio a nastro con due lobi e una goccia
+  const wave = { busy: false, big: 0, last: 0, raf: 0, timer: 0 };
+  const lerp = (a, b, k) => a + (b - a) * k;
+  const smooth = (x, a, b) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  function waveAmp(u, ph) {
+    const env = 0.5 + 0.5 * Math.sin(Math.PI * Math.min(1, u * 1.2));      // lobo centrale più alto
+    const tip = Math.min(1, u * 6);                                         // punta a sinistra
+    const round = u > 0.93 ? Math.sqrt(Math.max(0, 1 - ((u - 0.93) / 0.07) ** 2)) : 1;   // goccia a destra
+    return 46 * env * tip * round * Math.abs(Math.sin(2.5 * Math.PI * u + ph));
+  }
+  function outline(m, ph) {
+    const N = 70, pts = [];
+    for (let i = 0; i <= N; i++) {                   // bordo alto, da sinistra a destra
+      const a = Math.PI * (1 - i / N), u = i / N;
+      pts.push([lerp(50 + 48 * Math.cos(a), u * 100, m), lerp(50 - 48 * Math.sin(a), 50 - waveAmp(u, ph), m)]);
+    }
+    for (let i = 1; i < N; i++) {                    // bordo basso, da destra a sinistra
+      const a = -Math.PI * i / N, u = 1 - i / N;
+      pts.push([lerp(50 + 48 * Math.cos(a), u * 100, m), lerp(50 - 48 * Math.sin(a), 50 + waveAmp(u, ph), m)]);
+    }
+    return 'M' + pts.map(p => p[0].toFixed(2) + ' ' + p[1].toFixed(2)).join('L') + 'Z';
+  }
+  function waveFrame(t) {
+    const dt = wave.last ? Math.min(t - wave.last, 50) / 1000 : 0.016; wave.last = t;
+    $('.agent-orb').each(function () {
+      const big = this.classList.contains('big');
+      if (big && !this.offsetParent) return;
+      const base = +this.dataset.base || (this.dataset.base = this.offsetWidth || 34);
+      const target = big ? wave.big : (wave.busy ? 1 : 0);
+      let m = this._m || 0;
+      m += (target - m) * Math.min(1, dt * 3.2);
+      if (Math.abs(target - m) < 0.002) m = target;
+      this._m = m;
+      // larghezza massima: non esce dal pannello
+      const room = Math.max(base, (this.parentElement.clientWidth || 600) * 0.86);
+      const grow = Math.min(1 + 1.9 * (big ? 1.05 : 1) * m, 1 + (room / base - 1) * m);
+      this.style.width = m === 0 ? '' : base * grow + 'px';
+      this.style.height = m === 0 ? '' : base * (1 - 0.2 * m) + 'px';
+      const sph = 1 - smooth(m, 0.08, 0.5), rib = smooth(m, 0.3, 0.8);      // dissolvenza sfera → nastro
+      this.style.setProperty('--sph', sph);
+      const svg = this.querySelector('.orb-wave'); if (!svg) return;
+      svg.style.opacity = m === 0 ? 0 : 1;
+      if (m === 0) return;
+      const ph = t / 1000 * 2.2, d = outline(m, ph);
+      svg.querySelector('.w-glow').setAttribute('d', d);
+      svg.querySelector('.w-body').setAttribute('d', d);
+      svg.style.setProperty('--rib', rib);
+      // incroci bianchi dove il nastro si pizzica
+      svg.querySelectorAll('.w-node').forEach((el, i) => {
+        const u = ((i + Math.ceil(ph / Math.PI)) * Math.PI - ph) / (2.5 * Math.PI);
+        el.setAttribute('cx', (u * 100).toFixed(2)); el.setAttribute('cy', 50);
+        el.style.opacity = (u > 0.04 && u < 0.96 ? rib : 0);
+      });
+    });
+    wave.raf = $('#ask-panel').prop('hidden') ? 0 : requestAnimationFrame(waveFrame);
+  }
+  function startWave() {
+    wave.last = 0;
+    if (!wave.raf) wave.raf = requestAnimationFrame(waveFrame);
+    clearInterval(wave.timer);
+    // la sfera grande diventa onda per qualche secondo, poi torna sfera
+    let n = 0;
+    wave.timer = setInterval(() => { n++; wave.big = (n % 4 === 1 || n % 4 === 2) ? 1 : 0; }, 2500);
+    setTimeout(() => { wave.big = 1; }, 900);
+  }
+  function stopWave() { clearInterval(wave.timer); wave.big = 0; }
+  function setWave(on) { wave.busy = on; startWave(); }
+
+  const close = () => { $('#ask-panel').prop('hidden', true); stopWave(); };
   $(function () {
     const $q = $('#ask-question');
-    $('.agent-orb').html(orbHtml);
-    $('#ask-open').on('click', () => { $('#ask-panel').prop('hidden', false); $q.trigger('focus'); });
+    $('.agent-orb').each(function () { this.innerHTML = orbHtml(); });
+    $('#ask-open').on('click', () => { $('#ask-panel').prop('hidden', false); $q.trigger('focus'); startWave(); });
     $('#ask-close, #ask-backdrop').on('click', close);
     $('#ask-form').on('submit', ask);
     $q.on('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.originalEvent.isComposing) { e.preventDefault(); if (!busy) ask(); } });
     $q.on('input', function () { this.style.height = 'auto'; this.style.height = Math.min(this.scrollHeight, 140) + 'px'; });
     $('.agent-suggest button').on('click', function () { if (busy) return; $q.val($(this).text()); ask(); });
     $('#ask-new').on('click', () => { abort?.abort(); turns.length = 0; $('#ask-thread').empty(); $('#ask-empty').prop('hidden', false); $q.trigger('focus'); });
+    $('#ask-thread').on('click', '.retry', function () { if (busy) return; $q.val($(this).closest('.turn').data('question')); ask(); });
     $('#ask-thread').on('click', '.copy', function () {
       navigator.clipboard.writeText($(this).closest('.turn').data('answer')).then(() => $(this).text('Copiata'), () => $(this).text('Non riuscito'));
     });

@@ -499,30 +499,24 @@ mark {
 .agent-id { flex: 1; min-width: 0; }
 .agent-id h2 { font-size: 0.95rem; font-weight: 600; }
 .agent-id p { font-size: 0.72rem; color: var(--text-3); }
-/* sfera animata */
+/* sfera animata — palette: grigio-blu (Mono) e bordeaux (Cremisi) */
+.agent { --ob: #1C2233; --o1: #3E4F74; --o2: #7F91B5; --o3: #C9D0DF; --o4: #F5F7FA; }
+[data-theme="crimson"] .agent { --ob: #3A1E2A; --o1: #7C2140; --o2: #B92E2E; --o3: #F8A6C4; --o4: #FFE4F0; }
 .agent-orb { position: relative; display: block; width: 34px; height: 34px; flex-shrink: 0; border-radius: 50%; animation: breathe 3.5s ease-in-out infinite; }
 .agent-orb.big { width: 140px; height: 140px; }
 /* alone colorato che gira attorno */
-.agent-orb::before { content: ''; position: absolute; inset: -8%; border-radius: 50%; background: conic-gradient(#ff2d8e, #a64dff, #2f7bff, #29e6d8, #ff9a3d, #ff2d8e); filter: blur(10px); opacity: .55; animation: orb-spin 6s linear infinite; }
+.agent-orb::before { content: ''; position: absolute; inset: -8%; border-radius: 50%; background: conic-gradient(var(--o1), var(--o3), var(--o2), var(--o4), var(--o1)); filter: blur(10px); opacity: .55; animation: orb-spin 6s linear infinite; }
 .agent-orb.big::before { filter: blur(30px); }
-.orb-flow { position: absolute; inset: 0; overflow: hidden; border-radius: 50%; -webkit-clip-path: circle(50%); clip-path: circle(50%); transform: translateZ(0); background: #0b0720; isolation: isolate; }
-.orb-flow i { position: absolute; width: 80%; height: 48%; left: 10%; top: 26%; border-radius: 50%; opacity: .85; mix-blend-mode: screen; filter: blur(2px); animation: orb-flow 7s linear infinite; }
+.orb-flow { position: absolute; inset: 0; overflow: hidden; border-radius: 50%; -webkit-clip-path: circle(50%); clip-path: circle(50%); transform: translateZ(0); background: var(--ob); isolation: isolate; }
+.orb-flow i { position: absolute; width: 80%; height: 48%; left: 10%; top: 26%; border-radius: 50%; opacity: .9; mix-blend-mode: normal; filter: blur(2px); animation: orb-flow 7s linear infinite; }
 .agent-orb.big .orb-flow i { filter: blur(8px); }
-.orb-flow i:nth-child(1) { background: #ff2d8e; transform-origin: 50% 78%; }
-.orb-flow i:nth-child(2) { background: #2f7bff; transform-origin: 50% 22%; animation-duration: 9s; }
-.orb-flow i:nth-child(3) { background: #19e0cf; transform-origin: 68% 50%; animation-duration: 6s; animation-direction: reverse; }
-.orb-flow i:nth-child(4) { background: #9a3dff; transform-origin: 32% 50%; animation-duration: 8s; animation-direction: reverse; }
-.orb-flow i:nth-child(5) { background: #ff8a2a; width: 34%; height: 20%; left: 33%; top: 40%; transform-origin: 75% 80%; animation-duration: 11s; }
+.orb-flow i:nth-child(1) { background: var(--o2); transform-origin: 50% 78%; }
+.orb-flow i:nth-child(2) { background: var(--o1); transform-origin: 50% 22%; animation-duration: 9s; }
+.orb-flow i:nth-child(3) { background: var(--o3); transform-origin: 68% 50%; animation-duration: 6s; animation-direction: reverse; }
+.orb-flow i:nth-child(4) { background: var(--o2); transform-origin: 32% 50%; animation-duration: 8s; animation-direction: reverse; }
+.orb-flow i:nth-child(5) { background: var(--o4); width: 34%; height: 20%; left: 33%; top: 40%; transform-origin: 75% 80%; animation-duration: 11s; }
 /* vetro: nucleo chiaro, bordo luminoso, riflesso */
-.orb-glass { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle at 50% 50%, rgba(255,255,255,.7), rgba(255,255,255,0) 14%), radial-gradient(ellipse at 36% 18%, rgba(255,255,255,.35), transparent 40%); box-shadow: inset 0 0 14px rgba(255,255,255,.45), inset 0 0 3px rgba(255,255,255,.7); }
-/* palette Cremisi */
-[data-theme="crimson"] .agent-orb::before { background: conic-gradient(#D2042D, #ff3d6e, #7D0D2C, #ff7a3d, #A8092D, #D2042D); }
-[data-theme="crimson"] .orb-flow { background: #16040a; }
-[data-theme="crimson"] .orb-flow i:nth-child(1) { background: #ff1f4b; }
-[data-theme="crimson"] .orb-flow i:nth-child(2) { background: #A8092D; }
-[data-theme="crimson"] .orb-flow i:nth-child(3) { background: #ff6a3d; }
-[data-theme="crimson"] .orb-flow i:nth-child(4) { background: #d6145f; }
-[data-theme="crimson"] .orb-flow i:nth-child(5) { background: #ffb08a; }
+.orb-glass { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--o4) 60%, transparent), transparent 12%), radial-gradient(ellipse at 36% 18%, rgba(255,255,255,.35), transparent 40%); box-shadow: inset 0 0 14px rgba(255,255,255,.45), inset 0 0 3px color-mix(in srgb, var(--o4) 75%, transparent); }
 .is-thinking .orb-flow i { animation-duration: 2s; }
 .is-thinking .agent-orb::before { animation-duration: 1.6s; opacity: .85; }
 @keyframes orb-spin { to { transform: rotate(360deg); } }
@@ -570,3 +564,12 @@ mark {
 #ask-send .i-stop, #ask-send.is-busy .i-send { display: none; }
 #ask-send.is-busy .i-stop { display: block; }
 .agent-note { margin-top: 6px; text-align: center; font-size: 0.68rem; color: var(--text-3); }
+
+/* onda: nastro nitido */
+.orb-wave { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; opacity: 0; pointer-events: none; }
+.orb-wave .w-glow { stroke: var(--o3); opacity: calc(.6 * var(--rib, 0)); }
+.orb-wave .w-body { stroke: var(--o4); opacity: var(--rib, 0); }
+.orb-wave .w-node { fill: var(--o4); }
+.agent-orb .orb-flow, .agent-orb .orb-glass { opacity: var(--sph, 1); }
+.agent-orb::before { opacity: calc(.55 * var(--sph, 1)); }
+.is-thinking .agent-orb::before { opacity: calc(.85 * var(--sph, 1)); }
