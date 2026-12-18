@@ -619,3 +619,6 @@ mark {
 [data-ui="mobile"] .agent-box textarea { font-size: 16px; }
 [data-ui="mobile"] .agent-note { display: none; }
 [data-ui="mobile"] .msg-user { max-width: 92%; }
+
+/* smartphone: una sola palette (la grigia) */
+[data-ui="mobile"] .theme-switch { display: none; }

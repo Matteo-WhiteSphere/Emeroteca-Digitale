@@ -111,10 +111,18 @@
   // =========================================================================
   // THEME
   // =========================================================================
-  function getTheme() { return localStorage.getItem('emeroteca-theme') || 'mono'; }
+  // Ogni versione ha la sua scelta di colore: Desktop tutte le palette, classica due, smartphone solo la grigia
+  const uiMode = () => document.documentElement.dataset.ui;
+  const themeKey = () => (uiMode() === 'desktop' ? 'emeroteca-theme-desktop' : 'emeroteca-theme');
+  function getTheme() {
+    if (uiMode() === 'mobile') return 'mono';
+    const t = localStorage.getItem(themeKey()) || 'mono';
+    if (uiMode() === 'desktop') return (window.PALETTES || []).some(p => p.id === t) ? t : 'mono';
+    return t === 'crimson' ? 'crimson' : 'mono';
+  }
   function setTheme(theme) {
     document.documentElement.dataset.theme = theme;
-    localStorage.setItem('emeroteca-theme', theme);
+    if (uiMode() !== 'mobile') localStorage.setItem(themeKey(), theme);
     els.themeOpts.each(function () { $(this).attr('aria-pressed', String(this.dataset.themeSet === theme)); });
     if (state.graph.cy) state.graph.cy.style(graphStyle()).update();
   }
@@ -732,6 +740,8 @@
   // LETTORE
   // =========================================================================
   function openReader(docId, query = '', paraTarget) {
+    // Versione Desktop: ogni documento si apre in una finestra sua (vedi os.js)
+    if (window.Emeroteca.openOverride) { window.Emeroteca.openOverride(docId, query, paraTarget); return; }
     const doc = state.byId.get(docId);
     if (!doc) return;
     const r = state.reader;
@@ -979,7 +989,13 @@
 
   // Accesso per ask.js
   window.Emeroteca = {
-    docs: () => state.documents, open: openReader,
+    docs: () => state.documents, open: openReader, setTheme,
+    get: id => state.byId.get(id),
+    // ricerca su tutto l'archivio, senza i filtri della lista (per Spotlight)
+    search: q => (state.fuse ? state.fuse.search(q).slice(0, 8).map(r => ({ doc: r.item, paraIndex: bestParagraph(r.item, q, r.matches) })) : []),
+    filter: q => { els.search.val(q); runSearch(q); },
+    filterTag: tag => toggleTagFilter(tag, true),
+    util: { escapeHtml, highlight, docDate, TYPE_LABEL },
     // chiamata dalle finestre quando cambiano dimensione
     resizeGraph: () => {
       const cy = state.graph.cy; if (!cy) return;

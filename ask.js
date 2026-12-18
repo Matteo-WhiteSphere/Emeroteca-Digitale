@@ -292,6 +292,12 @@
     $('.agent-orb').each(function () { this.innerHTML = orbHtml(); });
     $('#ask-open').on('click', () => { $('#ask-panel').prop('hidden', false); $q.trigger('focus'); startWave(); });
     $('#ask-close, #ask-backdrop').on('click', close);
+    // usata da Spotlight: apre l'Archivista e gli passa direttamente la domanda
+    window.EmerotecaAsk = question => {
+      $('#ask-panel').prop('hidden', false); startWave();
+      $q.val(question);
+      if (!busy) ask(); else $q.trigger('focus');
+    };
     $('#ask-form').on('submit', ask);
     $q.on('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.originalEvent.isComposing) { e.preventDefault(); if (!busy) ask(); } });
     $q.on('input', function () { this.style.height = 'auto'; this.style.height = Math.min(this.scrollHeight, 140) + 'px'; });
