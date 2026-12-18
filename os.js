@@ -1,4 +1,4 @@
-/* Versione Desktop: finestre in stile macOS, barra dei menu con Dynamic Island, dock e Spotlight.
+/* Emeroteca OS: finestre in stile macOS, barra dei menu con Dynamic Island, dock e Spotlight.
    Si attiva solo se <html data-ui="desktop"> (vedi modes.js). */
 (function ($) {
   'use strict';
@@ -13,7 +13,8 @@
   const PALETTE_ICON = svg('<path d="M24 7C14.6 7 7 14.4 7 23.6S14.6 41 23 41c3 0 4-1.8 3.4-3.8-.7-2.4.4-4.6 3.2-4.6h4.6c4 0 6.8-3 6.8-7.6C41 15 33.4 7 24 7z" fill="none" stroke="currentColor" stroke-width="2.6"/><g fill="currentColor"><circle cx="15.5" cy="23" r="2.8"/><circle cx="20" cy="15" r="2.8"/><circle cx="29" cy="15" r="2.8"/><circle cx="33.5" cy="22.5" r="2.8"/></g>');
   const ICONS = {
     graph: svg('<g stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"><path d="M14 30L24 14M24 14L36 28M14 30L36 28M14 30L22 38M36 28L22 38"/></g><g fill="currentColor"><circle cx="24" cy="14" r="4.5"/><circle cx="14" cy="30" r="4"/><circle cx="36" cy="28" r="4.5"/><circle cx="22" cy="38" r="3.2"/></g>'),
-    archive: stroke('<rect x="10" y="9" width="28" height="30" rx="4"/><path d="M16 18h16M16 25h16M16 32h9"/>'),
+    // cartella d'archivio (come quella del Mac): i colori seguono la palette (os.css)
+    archive: '<svg class="folder" viewBox="0 0 64 56" aria-hidden="true"><path class="f-back" d="M6 9a4 4 0 0 1 4-4h14c2 0 3 1 4 3l1 3h27a4 4 0 0 1 4 4v8H4z"/><path class="f-front" d="M3 17a3 3 0 0 1 3-3h52a3 3 0 0 1 3 3l-2 31a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4z"/><path class="f-shine" d="M6 15.5h52"/><g class="f-box"><path d="M18 20h28v8H18zM19.5 29.5h25V46h-25z"/></g><rect class="f-slot" x="27" y="32.5" width="10" height="4" rx="2"/></svg>',
     doc: stroke('<path d="M14 8h14l8 8v24H14zM28 8v8h8M19 24h12M19 31h12"/>'),
     libro: stroke('<path d="M24 14c-4-3-10-4-15-3v26c5-1 11 0 15 3 4-3 10-4 15-3V11c-5-1-11 0-15 3zM24 14v26"/>'),
     ask: '<span class="dock-orb"></span>'
@@ -33,7 +34,7 @@
         <button type="button" class="mb-btn" id="mb-info" aria-label="Informazioni sul sito" aria-expanded="false">
           <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 11v6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="7.5" r="1.2" fill="currentColor"/></svg>
         </button>
-        <strong class="mb-title">Emeroteca Digitale</strong>
+        <strong class="mb-title">Emeroteca OS</strong>
       </div>
       <div class="mb-center">
         <button type="button" id="os-island" aria-label="Dynamic Island" aria-expanded="false">
@@ -59,8 +60,8 @@
   tick(); setInterval(tick, 1000);
 
   $info.html(`
-    <h3>Emeroteca Digitale</h3>
-    <p>Archivio di giornali, libri e appunti, ricercabile da te e dalle AI. Cerca con <kbd>⌘K</kbd>, apri quanti documenti vuoi, ognuno nella sua finestra, oppure chiedi all'Archivista con l'icona luminosa.</p>
+    <h3>Emeroteca OS</h3>
+    <p>Archivio di giornali, libri e appunti... Cerca con <kbd>⌘K</kbd> o tramite il pulsante di ricerca nel Dock, apri quanti documenti vuoi, ognuno nella sua finestra, oppure chiedi all'Overview Archivista con l'icona luminosa.</p>
     <p class="mi-count"><span id="mi-docs">0</span> documenti</p>
     <div class="mi-actions">
       <button type="button" id="mi-reopen">Riapri le finestre</button>
@@ -125,16 +126,32 @@
     $(el).prepend(titlebar(key, name));
     $(el).on('pointerdown', () => focusWin(key));
     $(el).find('> .os-title').on('pointerdown', e => {
-      if ($(e.target).closest('.os-light').length || w.max || e.button !== 0) return;
-      const r = el.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
-      el.setPointerCapture(e.pointerId); $(el).addClass('is-dragging');
+      if ($(e.target).closest('.os-light').length || e.button !== 0) return;
+      const r = el.getBoundingClientRect(), dy = e.clientY - r.top;
+      let dx = e.clientX - r.left, width = r.width, moved = false, zone = null;
+      el.setPointerCapture(e.pointerId);
       const move = ev => {
+        if (!moved) {
+          if (Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 5) return;
+          moved = true; $(el).addClass('is-dragging'); document.body.classList.add('os-dragging');
+          if (w.snap) {                      // staccata dall'ancoraggio: torna alla sua misura, sotto il puntatore
+            width = parseFloat(w.prev.w) || width;
+            dx = width * Math.min(.9, Math.max(.1, dx / r.width));
+            unsnap(w); el.style.width = width + 'px'; el.style.height = w.prev.h;
+          }
+        }
         const d = deskSize();
-        el.style.left = Math.max(-r.width + 90, Math.min(d.w - 90, ev.clientX - dx)) + 'px';
+        el.style.left = Math.max(-width + 90, Math.min(d.w - 90, ev.clientX - dx)) + 'px';
         el.style.top = Math.max(0, Math.min(d.h - 40, ev.clientY - dy - MENU_H)) + 'px';
+        zone = zoneAt(ev.clientX, ev.clientY - MENU_H); showSnap(zone, el);
       };
-      const up = () => { $(el).removeClass('is-dragging'); el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); };
-      el.addEventListener('pointermove', move); el.addEventListener('pointerup', up);
+      const up = () => {
+        $(el).removeClass('is-dragging'); document.body.classList.remove('os-dragging');
+        el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up);
+        showSnap(null);
+        if (zone) snapWin(w, zone, { l: r.left + 'px', t: (r.top - MENU_H) + 'px', w: width + 'px', h: el.style.height });
+      };
+      el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
     });
     return w;
   }
@@ -204,19 +221,45 @@
     refreshDock(); focusNext();
   }
 
+  // ------------------------------------------------------------------ Snap: ancoraggio e affiancamento
+  // bordo sinistro/destro → metà, angoli → quarti, bordo in alto → schermo intero
+  const $snap = $('<div id="os-snap" hidden></div>').appendTo($desk);
+  function zoneRect(z) {
+    const d = deskSize(), H = d.h - DOCK_H + 14, hw = Math.round(d.w / 2), hh = Math.round(H / 2);
+    return {
+      full: [0, 0, d.w, H], left: [0, 0, hw, H], right: [hw, 0, d.w - hw, H],
+      tl: [0, 0, hw, hh], tr: [hw, 0, d.w - hw, hh], bl: [0, hh, hw, H - hh], br: [hw, hh, d.w - hw, H - hh]
+    }[z];
+  }
+  function zoneAt(x, y) {
+    const d = deskSize(), E = 14, C = 110;
+    if (x <= E) return y < C ? 'tl' : y > d.h - C ? 'bl' : 'left';
+    if (x >= d.w - E) return y < C ? 'tr' : y > d.h - C ? 'br' : 'right';
+    if (y <= 2) return x < C ? 'tl' : x > d.w - C ? 'tr' : 'full';
+    return null;
+  }
+  const applyRect = (el, [l, t, w, h]) => Object.assign(el.style, { left: l + 'px', top: t + 'px', width: w + 'px', height: h + 'px' });
+  function showSnap(zone, el) {
+    $snap.prop('hidden', !zone);
+    if (!zone) return;
+    applyRect($snap[0], zoneRect(zone)); $snap[0].style.zIndex = el.style.zIndex - 1;
+  }
+  function morph(el) { el.classList.add('is-morphing'); setTimeout(() => el.classList.remove('is-morphing'), 300); }
+  function snapWin(w, zone, from) {
+    if (!w.snap) w.prev = from;
+    w.snap = zone; w.max = zone === 'full';
+    $(w.el).addClass('is-snapped').toggleClass('is-max', w.max);
+    morph(w.el); applyRect(w.el, zoneRect(zone));
+    setTimeout(() => app().resizeGraph(), 280);
+  }
+  function unsnap(w) { w.snap = null; w.max = false; $(w.el).removeClass('is-snapped is-max'); }
+
   function maxWin(key) {
     const w = wins[key]; if (!w || w.state !== 'open') return;
     const el = w.el;
-    el.classList.add('is-morphing'); setTimeout(() => el.classList.remove('is-morphing'), 300);
-    if (!w.max) {
-      w.prev = { l: el.style.left, t: el.style.top, w: el.style.width, h: el.style.height };
-      const d = deskSize();
-      Object.assign(el.style, { left: '0px', top: '0px', width: d.w + 'px', height: (d.h - DOCK_H + 14) + 'px' });
-      w.max = true; $(el).addClass('is-max');
-    } else {
-      Object.assign(el.style, { left: w.prev.l, top: w.prev.t, width: w.prev.w, height: w.prev.h });
-      w.max = false; $(el).removeClass('is-max');
-    }
+    if (!w.max) { snapWin(w, 'full', { l: el.style.left, t: el.style.top, w: el.style.width, h: el.style.height }); return; }
+    morph(el); unsnap(w);
+    Object.assign(el.style, { left: w.prev.l, top: w.prev.t, width: w.prev.w, height: w.prev.h });
     setTimeout(() => app().resizeGraph(), 280);
   }
 
@@ -463,7 +506,7 @@
     refreshDock();
     Object.values(wins).forEach(w => {
       if (w.state === 'closed') return;
-      if (w.max) { w.el.style.width = d.w + 'px'; w.el.style.height = (d.h - DOCK_H + 14) + 'px'; return; }
+      if (w.snap) { applyRect(w.el, zoneRect(w.snap)); return; }
       const r = w.el.getBoundingClientRect();
       if (r.left > d.w - 90) w.el.style.left = Math.max(0, d.w - r.width) + 'px';
       if (r.top - MENU_H > d.h - 40) w.el.style.top = Math.max(0, d.h - 80) + 'px';

@@ -248,6 +248,8 @@
       const base = +this.dataset.base || (this.dataset.base = this.offsetWidth || 34);
       const target = big ? wave.big : (wave.busy ? 1 : 0);
       let m = this._m || 0;
+      if (m === 0 && target === 0 && this._rest) return;           // a riposo: non toccare gli stili a ogni fotogramma
+      this._rest = m === 0 && target === 0;
       m += (target - m) * Math.min(1, dt * 3.2);
       if (Math.abs(target - m) < 0.002) m = target;
       this._m = m;

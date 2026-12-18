@@ -538,11 +538,23 @@
     if (animate) cy.animate(viewport, { duration: 300 }); else cy.viewport(viewport);
   }
 
+  // la sfera si ferma solo quando non si vede (finestra chiusa o coperta da una a schermo intero,
+  // Archivista aperto) o mentre trascini una finestra
+  function graphActive() {
+    const el = els.cy[0];
+    if (!el.offsetParent || !document.getElementById('ask-panel').hidden) return false;
+    const win = el.closest('.os-win');
+    if (!win) return true;
+    if (document.body.classList.contains('os-dragging')) return false;
+    return win.classList.contains('is-front') || !document.querySelector('.os-win.is-front.is-max');
+  }
+
   function sphereLoop(t) {
     sphere.raf = requestAnimationFrame(sphereLoop);
-    const dt = sphere.last ? Math.min(t - sphere.last, 50) : 16;
+    if (sphere.last && t - sphere.last < 30 && !sphere.drag) return;       // ~30 fps bastano per la rotazione
+    const dt = sphere.last ? Math.min(t - sphere.last, 50) : 33;
     sphere.last = t;
-    const idle = !reduceMotion && !sphere.drag && !state.graph.hover && !state.reader.doc && !document.hidden;
+    const idle = !reduceMotion && !sphere.drag && !state.graph.hover && !state.reader.doc && !document.hidden && graphActive();
     if (idle) { sphere.ay += dt * 0.00011; sphere.dirty = true; }       // un giro ogni ~57 s
     if (sphere.dirty) projectSphere();
   }
@@ -664,6 +676,10 @@
       style: graphStyle(),
       layout: layoutOptions(false),
       minZoom: 0.15, maxZoom: 4, wheelSensitivity: 0.2,
+      // meno pixel da ridisegnare sugli schermi ad alta densità
+      pixelRatio: Math.min(window.devicePixelRatio || 1, 1.5),
+      // smartphone: mentre trascini o ingrandisci muove un'immagine del grafo invece di ridisegnarlo
+      textureOnViewport: uiMode() === 'mobile', hideEdgesOnViewport: uiMode() === 'mobile',
       boxSelectionEnabled: false, autounselectify: true
     });
 

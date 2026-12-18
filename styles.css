@@ -621,4 +621,10 @@ mark {
 [data-ui="mobile"] .msg-user { max-width: 92%; }
 
 /* smartphone: una sola palette (la grigia) */
+/* niente sfocature in tempo reale: sono la parte più costosa sui telefoni */
+[data-ui="mobile"] *, [data-ui="mobile"] *::before, [data-ui="mobile"] *::after { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+[data-ui="mobile"] .graph-toolbar { background: var(--panel); }
+[data-ui="mobile"] .agent-orb::before { filter: none; animation: none; inset: -18%; background: radial-gradient(circle, color-mix(in srgb, var(--o3) 70%, transparent) 40%, transparent 70%); }
+[data-ui="mobile"] .orb-flow i, [data-ui="mobile"] .agent-orb.big .orb-flow i { filter: none; }
+[data-ui="mobile"] .orb-flow i:nth-child(n+4) { display: none; }
 [data-ui="mobile"] .theme-switch { display: none; }
