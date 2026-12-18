@@ -12,7 +12,7 @@
 
   // Cestino in stile Mac: secchio traslucido che prende il colore della palette; quando contiene
   // qualcosa si vedono le carte appallottolate.
-  const trashIcon = `<svg class="bin" viewBox="0 0 64 68" aria-hidden="true">
+  const trashIcon = `<svg class="bin" viewBox="6 5 52 62" aria-hidden="true">
     <defs>
       <linearGradient id="bin-body" x1="0" x2="1" y1="0" y2="0">
         <stop offset="0" class="b-edge"/><stop offset=".22" class="b-light"/><stop offset=".62" class="b-mid"/><stop offset="1" class="b-edge"/>

@@ -238,7 +238,7 @@ body.os .topbar, body.os .workspace, body.os .reader, body.os .agent { display: 
 
 /* ---------- Cestino ---------- */
 .dock-item.dock-trash { background: none; border-color: transparent; }
-.dock-trash .dock-ico { width: 108%; height: 112%; }
+.dock-trash .dock-ico { position: absolute; inset: 0; width: auto; height: auto; display: block; }   /* esattamente la casella */
 .dock-trash .bin { width: 100%; height: 100%; overflow: visible; }
 .bin .b-light { stop-color: color-mix(in srgb, var(--text) 16%, #fff); stop-opacity: .96; }
 .bin .b-mid { stop-color: color-mix(in srgb, var(--o3) 62%, #fff); stop-opacity: .9; }
